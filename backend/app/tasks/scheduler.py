@@ -41,7 +41,6 @@ def iniciar_scheduler():
             minutes=intervalo,
             args=[fonte_codigo],
             id=f"coleta_{fonte_codigo}",
-            next_run_time=None,  # não dispara imediatamente na subida do container
             replace_existing=True,
         )
         logger.info("Job agendado: coleta de %s a cada %d minutos", fonte_codigo, intervalo)

@@ -97,6 +97,9 @@ class FonteStatusOut(BaseModel):
     ultima_coleta_sucesso: Optional[datetime]
     ultimo_erro: Optional[str]
 
+    class Config:
+        from_attributes = True
+
 
 class DashboardSummaryOut(BaseModel):
     total_focos_calor: int

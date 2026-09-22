@@ -84,7 +84,7 @@ class GlobalForestWatchIntegration(BaseIntegration):
         headers = {"x-api-key": settings.GFW_API_KEY}
 
         try:
-            async with httpx.AsyncClient(timeout=60.0, headers=headers) as client:
+            async with httpx.AsyncClient(timeout=60.0, headers=headers, follow_redirects=True) as client:
                 data = await self._fetch_json(client, url, {"sql": sql})
         except httpx.HTTPStatusError as exc:
             return ColetaResultado(
