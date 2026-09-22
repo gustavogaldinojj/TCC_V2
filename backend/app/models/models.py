@@ -1,0 +1,285 @@
+"""
+Modelos SQLAlchemy — EcoSmart Monitor.
+
+Convenções:
+ - Todos os timestamps são armazenados em UTC.
+ - Todo registro coletado carrega a fonte original e o método de
+   validação geográfica usado, para rastreabilidade (seção 12/6).
+ - Nenhum resultado gerado pela IA é armazenado nas tabelas de
+   medições reais — respostas do chatbot e classificações de risco
+   ficam em tabelas próprias, claramente separadas.
+"""
+import enum
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Column, String, Float, DateTime, Integer, Text, Boolean,
+    ForeignKey, UniqueConstraint, Index, Enum as SAEnum,
+)
+from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.orm import relationship
+
+from app.core.database import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+def gen_uuid():
+    return str(uuid.uuid4())
+
+
+class RiskLevel(str, enum.Enum):
+    NORMAL = "normal"
+    ATENCAO = "atencao"
+    MODERADO = "moderado"
+    ALTO = "alto"
+    CRITICO = "critico"
+    INDETERMINADO = "indeterminado"
+
+
+class DataSource(Base):
+    """Catálogo das fontes de dados externas (seção 12)."""
+    __tablename__ = "data_sources"
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(50), unique=True, nullable=False)  # ex: "nasa_firms"
+    nome = Column(String(200), nullable=False)
+    url_documentacao = Column(String(500))
+    status = Column(String(30), default="nao_configurada")  # configurada|nao_configurada|erro
+    ultima_coleta_sucesso = Column(DateTime(timezone=True))
+    ultima_coleta_tentativa = Column(DateTime(timezone=True))
+    ultimo_erro = Column(Text)
+
+
+class ColetaExecucao(Base):
+    """Histórico de execuções de coleta (seção 12/13)."""
+    __tablename__ = "coleta_execucoes"
+
+    id = Column(Integer, primary_key=True)
+    fonte_codigo = Column(String(50), nullable=False, index=True)
+    iniciado_em = Column(DateTime(timezone=True), default=utcnow)
+    finalizado_em = Column(DateTime(timezone=True))
+    sucesso = Column(Boolean, default=False)
+    registros_coletados = Column(Integer, default=0)
+    registros_novos = Column(Integer, default=0)
+    registros_duplicados = Column(Integer, default=0)
+    mensagem_erro = Column(Text)
+    disparado_manualmente = Column(Boolean, default=False)
+
+
+class FocoCalor(Base):
+    """Focos de calor — NASA FIRMS (seção 5.1)."""
+    __tablename__ = "focos_calor"
+    __table_args__ = (
+        UniqueConstraint("latitude", "longitude", "data_hora_deteccao", "satelite",
+                          name="uq_foco_calor_dedup"),
+        Index("ix_foco_calor_data_hora", "data_hora_deteccao"),
+        Index("ix_foco_calor_geo", "latitude", "longitude"),
+    )
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    data_hora_deteccao = Column(DateTime(timezone=True), nullable=False)
+    satelite = Column(String(50))
+    instrumento = Column(String(50))
+    confianca = Column(String(20))  # low/nominal/high, conforme produto FIRMS
+    frp = Column(Float)  # Fire Radiative Power, quando disponível
+    estado = Column(String(2))
+    municipio = Column(String(200))
+    bioma = Column(String(50))
+    fonte_codigo = Column(String(50), default="nasa_firms")
+    geo_validation_method = Column(String(30))  # official_polygon | bbox_only
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)  # payload original, para auditoria
+
+
+class RegistroHidrologico(Base):
+    """Vazão fluvial e indicadores — Open-Meteo Flood API (seção 5.2)."""
+    __tablename__ = "registros_hidrologicos"
+    __table_args__ = (
+        UniqueConstraint("latitude", "longitude", "data_referencia", "tipo_dado", "modelo_origem",
+                          name="uq_hidro_dedup"),
+        Index("ix_hidro_data", "data_referencia"),
+    )
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    nome_ponto_monitoramento = Column(String(200))
+    data_referencia = Column(DateTime(timezone=True), nullable=False)
+    tipo_dado = Column(String(20), nullable=False)  # observado|estimado|previsao
+    vazao_m3s = Column(Float)
+    unidade = Column(String(20), default="m3/s")
+    modelo_origem = Column(String(100))
+    estado = Column(String(2))
+    bacia_hidrografica = Column(String(200))
+    fonte_codigo = Column(String(50), default="open_meteo_flood")
+    geo_validation_method = Column(String(30))
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)
+
+
+class AlertaDesmatamento(Base):
+    """Alertas de perda de cobertura florestal — GFW (seção 5.3)."""
+    __tablename__ = "alertas_desmatamento"
+    __table_args__ = (
+        UniqueConstraint("latitude", "longitude", "data_alerta", "dataset",
+                          name="uq_desmatamento_dedup"),
+        Index("ix_desmatamento_data", "data_alerta"),
+    )
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    data_alerta = Column(DateTime(timezone=True), nullable=False)
+    tipo_alerta = Column(String(100))
+    dataset = Column(String(150))
+    resolucao_metros = Column(Float)
+    area_hectares = Column(Float)
+    bioma = Column(String(50))
+    estado = Column(String(2))
+    fonte_codigo = Column(String(50), default="global_forest_watch")
+    geo_validation_method = Column(String(30))
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)
+
+
+class SensorConfig(Base):
+    """
+    Configuração do sensor físico de nível de água (ESP32 + ultrassônico).
+    Linha única — o projeto suporta um dispositivo fixo por instalação.
+    """
+    __tablename__ = "sensor_config"
+
+    id = Column(Integer, primary_key=True)
+    nome = Column(String(200), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    altura_instalacao_cm = Column(Float, nullable=False)
+    limiar_alerta_cm = Column(Float)
+    device_token = Column(String(64), nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+    atualizado_em = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class LeituraNivelAgua(Base):
+    """Leituras enviadas (push) pelo ESP32 — sensor ultrassônico de nível de água."""
+    __tablename__ = "leituras_nivel_agua"
+    __table_args__ = (
+        Index("ix_leitura_nivel_agua_data", "data_leitura"),
+    )
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    distancia_cm = Column(Float, nullable=False)
+    nivel_agua_cm = Column(Float, nullable=False)
+    data_leitura = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    fonte_codigo = Column(String(50), default="sensor_nivel_agua")
+    geo_validation_method = Column(String(30))
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)
+
+
+class RegraRisco(Base):
+    """
+    Regras de classificação de risco, versionadas e com fonte obrigatória
+    (seção 8). Uma regra sem `fonte_url` e `fonte_nome` preenchidos deve
+    ser marcada como `experimental=True` e nunca apresentada como
+    validada cientificamente.
+    """
+    __tablename__ = "regras_risco"
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(100), nullable=False, index=True)
+    versao = Column(String(20), nullable=False, default="1.0.0")
+    categoria_ambiental = Column(String(30), nullable=False)  # queimada|hidrologia|desmatamento
+    nome_indicador = Column(String(200), nullable=False)
+    valor_referencia = Column(String(500))
+    unidade_medida = Column(String(50))
+    regiao_aplicabilidade = Column(String(200))
+    fonte_nome = Column(String(300))
+    fonte_url = Column(String(500))
+    data_publicacao_fonte = Column(String(50))
+    justificativa_tecnica = Column(Text)
+    limitacoes_conhecidas = Column(Text)
+    metodo_classificacao = Column(Text)
+    experimental = Column(Boolean, default=True)
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (UniqueConstraint("codigo", "versao", name="uq_regra_codigo_versao"),)
+
+
+class ClassificacaoRisco(Base):
+    """
+    Resultado de uma classificação de risco aplicada sobre um conjunto de
+    registros, com rastreabilidade até a regra usada (seção 8).
+    """
+    __tablename__ = "classificacoes_risco"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    categoria_ambiental = Column(String(30), nullable=False)
+    regra_id = Column(Integer, ForeignKey("regras_risco.id"))
+    nivel = Column(SAEnum(RiskLevel), nullable=False)
+    estado = Column(String(2))
+    periodo_inicio = Column(DateTime(timezone=True))
+    periodo_fim = Column(DateTime(timezone=True))
+    justificativa = Column(Text)
+    gerado_por = Column(String(50))  # "bot_queimadas", "bot_hidrologico", etc.
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+    metadados = Column(JSONB)
+
+    regra = relationship("RegraRisco")
+
+
+class ExecucaoBot(Base):
+    """Histórico de execuções dos bots especializados (seção 12)."""
+    __tablename__ = "execucoes_bot"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    nome_bot = Column(String(50), nullable=False)
+    iniciado_em = Column(DateTime(timezone=True), default=utcnow)
+    finalizado_em = Column(DateTime(timezone=True))
+    sucesso = Column(Boolean, default=False)
+    resumo = Column(Text)
+    erro = Column(Text)
+
+
+class ConversaChat(Base):
+    """Histórico de conversas do EcoSmart AI (seção 12)."""
+    __tablename__ = "conversas_chat"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    iniciado_em = Column(DateTime(timezone=True), default=utcnow)
+    sessao_id = Column(String(100), index=True)
+
+    mensagens = relationship("MensagemChat", back_populates="conversa")
+
+
+class MensagemChat(Base):
+    __tablename__ = "mensagens_chat"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    conversa_id = Column(UUID(as_uuid=False), ForeignKey("conversas_chat.id"))
+    autor = Column(String(10))  # "user" | "assistant"
+    conteudo = Column(Text, nullable=False)
+    fontes_utilizadas = Column(JSONB)  # quais tabelas/período foram consultados
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    conversa = relationship("ConversaChat", back_populates="mensagens")
+
+
+class RelatorioGerado(Base):
+    __tablename__ = "relatorios_gerados"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    titulo = Column(String(300))
+    periodo_inicio = Column(DateTime(timezone=True))
+    periodo_fim = Column(DateTime(timezone=True))
+    categoria_ambiental = Column(String(30))
+    estado_filtro = Column(String(2))
+    conteudo_json = Column(JSONB)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)

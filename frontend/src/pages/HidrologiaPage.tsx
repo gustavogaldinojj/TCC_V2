@@ -1,0 +1,46 @@
+import { useEffect, useState } from "react";
+import { Droplets } from "lucide-react";
+import EmptyState from "../components/EmptyState";
+import MapaOcorrencias from "../components/MapaOcorrencias";
+import { getHidrologiaEstatisticas } from "../services/api";
+
+export default function HidrologiaPage() {
+  const [analise, setAnalise] = useState<any>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    getHidrologiaEstatisticas().then(setAnalise).catch((e) => setErro(e.message));
+  }, []);
+
+  return (
+    <div className="px-8 py-6">
+      <h1 className="text-2xl font-bold text-slate-800 mb-1 flex items-center gap-2">
+        <Droplets className="text-sky-600" /> Monitoramento Hidrológico
+      </h1>
+      <p className="text-sm text-slate-500 mb-6">Fonte: Open-Meteo Flood API — vazão fluvial e tendências.</p>
+
+      {erro && <p className="text-red-600 text-sm mb-4">Erro: {erro}</p>}
+
+      {analise && (
+        <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 mb-6">
+          <h2 className="font-medium text-slate-700 mb-2">Análise do bot hidrológico</h2>
+          <p className="text-sm text-slate-600 mb-2">{analise.resumo}</p>
+          <p className="text-xs text-slate-400">Período: {analise.periodo_analisado}</p>
+          <p className="text-xs text-amber-600 mt-2">⚠ {analise.limitacoes}</p>
+        </div>
+      )}
+
+      {analise?.detalhes?.total_pontos_monitorados === undefined ||
+      analise?.detalhes?.total_pontos_monitorados === 0 ? (
+        <EmptyState
+          title="Nenhum dado hidrológico disponível"
+          description="Aguarde a próxima coleta automática da Open-Meteo Flood API ou dispare uma coleta manual."
+        />
+      ) : (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-100 h-[480px] p-2">
+          <MapaOcorrencias dias={30} />
+        </div>
+      )}
+    </div>
+  );
+}

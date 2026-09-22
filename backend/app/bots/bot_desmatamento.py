@@ -1,0 +1,73 @@
+"""Bot especializado em análise de alertas de perda de cobertura florestal (GFW)."""
+from __future__ import annotations
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from app.bots.base_bot import BaseBot, AnaliseBotResultado
+from app.models.models import AlertaDesmatamento
+
+
+class BotDesmatamento(BaseBot):
+    nome_bot = "bot_desmatamento"
+
+    def analisar(self, db: Session, janela_dias: int = 30) -> AnaliseBotResultado:
+        agora = datetime.now(timezone.utc)
+        inicio = agora - timedelta(days=janela_dias)
+
+        alertas = (
+            db.query(AlertaDesmatamento)
+            .filter(AlertaDesmatamento.data_alerta >= inicio)
+            .all()
+        )
+
+        if not alertas:
+            return AnaliseBotResultado(
+                sucesso=True,
+                resumo=(
+                    f"Nenhum alerta de perda de cobertura florestal registrado "
+                    f"nos últimos {janela_dias} dias (fonte: Global Forest Watch). "
+                    f"Isso pode refletir ausência real de alertas ou a integração "
+                    f"GFW ainda não estar configurada com uma API key válida."
+                ),
+                periodo_analisado=f"{inicio.isoformat()} a {agora.isoformat()}",
+                fonte_dados="global_forest_watch",
+                detalhes={"total_alertas": 0},
+                limitacoes="Verifique em /api/v1/fontes/status se a integração GFW está configurada.",
+            )
+
+        por_estado: dict[str, int] = {}
+        for a in alertas:
+            estado = a.estado or "desconhecido"
+            por_estado[estado] = por_estado.get(estado, 0) + 1
+
+        clusters: dict[tuple, int] = {}
+        for a in alertas:
+            chave = (round(a.latitude, 2), round(a.longitude, 2))
+            clusters[chave] = clusters.get(chave, 0) + 1
+        maior_cluster = max(clusters.values()) if clusters else 0
+
+        estado_top = max(por_estado, key=por_estado.get) if por_estado else "desconhecido"
+
+        resumo = (
+            f"{len(alertas)} alertas de perda de cobertura florestal nos últimos "
+            f"{janela_dias} dias. Maior concentração espacial: {maior_cluster} "
+            f"alertas próximos entre si. Estado com mais ocorrências: {estado_top}."
+        )
+
+        return AnaliseBotResultado(
+            sucesso=True,
+            resumo=resumo,
+            periodo_analisado=f"{inicio.isoformat()} a {agora.isoformat()}",
+            fonte_dados="global_forest_watch",
+            detalhes={
+                "total_alertas": len(alertas),
+                "por_estado": por_estado,
+                "maior_cluster_espacial": maior_cluster,
+            },
+            limitacoes=(
+                "Um alerta de perda de cobertura florestal NÃO é confirmação "
+                "automática de desmatamento ilegal — pode incluir manejo "
+                "florestal legal ou eventos naturais."
+            ),
+        )
