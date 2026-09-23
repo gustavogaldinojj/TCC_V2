@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     NASA_FIRMS_MAP_KEY: str | None = None
     OPEN_METEO_FLOOD_API_KEY: str | None = None
     GFW_API_KEY: str | None = None
+    GFW_ORIGIN_HEADER: str = "http://localhost"
 
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.0-flash"
