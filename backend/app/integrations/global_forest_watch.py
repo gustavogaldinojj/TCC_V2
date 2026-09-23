@@ -12,8 +12,11 @@ autenticação por aplicação (sign-up + API key), e as consultas são
 feitas por dataset versionado usando uma sintaxe do tipo SQL sobre
 endpoints REST, por exemplo:
 
-    GET https://data-api.globalforestwatch.org/dataset/{dataset}/{version}/query
-        ?sql=SELECT * FROM data WHERE ...
+    POST https://data-api.globalforestwatch.org/dataset/{dataset}/{version}/query/json
+        Body JSON: {"sql": "SELECT * FROM data WHERE ..."}
+
+(A API exige POST com o SQL no corpo JSON — uma requisição GET com o SQL
+na querystring é rejeitada com redirecionamento/403 pela borda da GFW.)
 
 O dataset mais relevante para alertas de perda de cobertura florestal é
 o "gfw_integrated_alerts" (alertas integrados de desmatamento por
@@ -55,8 +58,8 @@ class GlobalForestWatchIntegration(BaseIntegration):
         retry=retry_if_exception_type((httpx.TransportError, httpx.HTTPStatusError)),
         reraise=True,
     )
-    async def _fetch_json(self, client: httpx.AsyncClient, url: str, params: dict) -> dict:
-        resp = await client.get(url, params=params)
+    async def _fetch_json(self, client: httpx.AsyncClient, url: str, sql: str) -> dict:
+        resp = await client.post(url, json={"sql": sql})
         resp.raise_for_status()
         return resp.json()
 
@@ -80,12 +83,12 @@ class GlobalForestWatchIntegration(BaseIntegration):
             "LIMIT 10000"
         )
 
-        url = f"{GFW_DATA_API_BASE}/dataset/{DATASET}/{DATASET_VERSION}/query"
+        url = f"{GFW_DATA_API_BASE}/dataset/{DATASET}/{DATASET_VERSION}/query/json"
         headers = {"x-api-key": settings.GFW_API_KEY}
 
         try:
             async with httpx.AsyncClient(timeout=60.0, headers=headers, follow_redirects=True) as client:
-                data = await self._fetch_json(client, url, {"sql": sql})
+                data = await self._fetch_json(client, url, sql)
         except httpx.HTTPStatusError as exc:
             return ColetaResultado(
                 sucesso=False,

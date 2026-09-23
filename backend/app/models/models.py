@@ -202,7 +202,7 @@ class RegraRisco(Base):
     regiao_aplicabilidade = Column(String(200))
     fonte_nome = Column(String(300))
     fonte_url = Column(String(500))
-    data_publicacao_fonte = Column(String(50))
+    data_publicacao_fonte = Column(String(300))
     justificativa_tecnica = Column(Text)
     limitacoes_conhecidas = Column(Text)
     metodo_classificacao = Column(Text)
