@@ -16,9 +16,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<SobrePage />} />
+        <Route path="/escolher-regiao" element={<EscolherRegiaoPage />} />
         <Route element={<MainLayout />}>
-          <Route path="/" element={<SobrePage />} />
-          <Route path="/escolher-regiao" element={<EscolherRegiaoPage />} />
           <Route path="/dashboard" element={<RegiaoGuard><DashboardPage /></RegiaoGuard>} />
           <Route path="/queimadas" element={<RegiaoGuard><QueimadasPage /></RegiaoGuard>} />
           <Route path="/hidrologia" element={<RegiaoGuard><HidrologiaPage /></RegiaoGuard>} />

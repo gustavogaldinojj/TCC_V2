@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Droplets } from "lucide-react";
+import { Droplets, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import { getHidrologiaEstatisticas } from "../services/api";
@@ -7,11 +7,16 @@ import { useRegiao } from "../hooks/useRegiao";
 
 export default function HidrologiaPage() {
   const [analise, setAnalise] = useState<any>(null);
+  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const { regiao } = useRegiao();
 
   useEffect(() => {
-    getHidrologiaEstatisticas(regiao).then(setAnalise).catch((e) => setErro(e.message));
+    setCarregando(true);
+    getHidrologiaEstatisticas(regiao)
+      .then(setAnalise)
+      .catch((e) => setErro(e.message))
+      .finally(() => setCarregando(false));
   }, [regiao]);
 
   return (
@@ -22,6 +27,12 @@ export default function HidrologiaPage() {
       <p className="text-sm text-slate-500 mb-6">Fonte: Open-Meteo Flood API — vazão fluvial e tendências.</p>
 
       {erro && <p className="text-red-600 text-sm mb-4">Erro: {erro}</p>}
+
+      {carregando && (
+        <p className="text-slate-500 text-sm mb-4 flex items-center gap-2">
+          <Loader2 size={16} className="animate-spin" /> Carregando análise...
+        </p>
+      )}
 
       {analise && (
         <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 mb-6">
