@@ -7,20 +7,18 @@ from sqlalchemy.orm import Session
 
 from app.bots.base_bot import BaseBot, AnaliseBotResultado
 from app.models.models import RegistroHidrologico
+from app.utils.regioes_brasil import filtrar_por_regiao
 
 
 class BotHidrologico(BaseBot):
     nome_bot = "bot_hidrologico"
 
-    def analisar(self, db: Session, janela_dias: int = 30) -> AnaliseBotResultado:
+    def analisar(self, db: Session, janela_dias: int = 30, regiao: str | None = None) -> AnaliseBotResultado:
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(days=janela_dias)
 
-        registros = (
-            db.query(RegistroHidrologico)
-            .filter(RegistroHidrologico.data_referencia >= inicio)
-            .all()
-        )
+        query = db.query(RegistroHidrologico).filter(RegistroHidrologico.data_referencia >= inicio)
+        registros = filtrar_por_regiao(query, RegistroHidrologico, regiao).all()
 
         if not registros:
             return AnaliseBotResultado(

@@ -13,10 +13,21 @@ feitas por dataset versionado usando uma sintaxe do tipo SQL sobre
 endpoints REST, por exemplo:
 
     POST https://data-api.globalforestwatch.org/dataset/{dataset}/{version}/query/json
-        Body JSON: {"sql": "SELECT * FROM data WHERE ..."}
+        Body JSON: {"sql": "SELECT * FROM results WHERE ...", "geometry": {...}}
 
 (A API exige POST com o SQL no corpo JSON — uma requisição GET com o SQL
-na querystring é rejeitada com redirecionamento/403 pela borda da GFW.)
+na querystring é rejeitada com redirecionamento/403 pela borda da GFW.
+"gfw_integrated_alerts" é um dataset raster-tile: o filtro espacial é
+feito via um campo "geometry" GeoJSON, não via WHERE latitude/longitude.)
+
+Uma única consulta cobrindo o Brasil inteiro de uma vez excede o timeout
+da GFW para esse dataset — por isso a coleta é dividida em 5 consultas
+menores (uma por região do Brasil, rodadas em paralelo), reaproveitando
+as mesmas bounding boxes usadas pelo filtro de região do resto da API
+(app.utils.regioes_brasil). Uma região que falhar isoladamente não
+derruba as demais — mesmo princípio de isolamento de falha que o projeto
+já aplica entre fontes diferentes (coleta_service.py), aqui aplicado
+dentro de uma única fonte.
 
 O dataset mais relevante para alertas de perda de cobertura florestal é
 o "gfw_integrated_alerts" (alertas integrados de desmatamento por
@@ -28,6 +39,7 @@ em vez de simular dados.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 
@@ -37,24 +49,13 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 from app.core.config import settings
 from app.integrations.base_integration import BaseIntegration, ColetaResultado
 from app.utils.brazil_boundary import validate_point_in_brazil
+from app.utils.regioes_brasil import REGIOES_BRASIL_BBOX, bbox_to_geojson_polygon
 
 logger = logging.getLogger(__name__)
 
 GFW_DATA_API_BASE = "https://data-api.globalforestwatch.org"
 DATASET = "gfw_integrated_alerts"
 DATASET_VERSION = "latest"
-
-# Bounding box da Amazônia Legal (delimitação oficial brasileira, mesma
-# região usada pelo PRODES/DETER do INPE) — usada em vez do Brasil inteiro
-# porque uma consulta raster-tile sobre todo o país excede o timeout da
-# GFW Data API. É também a área onde a grande maioria dos alertas de
-# desmatamento do país realmente ocorre.
-AMAZONIA_LEGAL_BBOX = {
-    "min_lat": -18.04,
-    "max_lat": 5.27,
-    "min_lon": -73.99,
-    "max_lon": -44.0,
-}
 
 
 class GlobalForestWatchIntegration(BaseIntegration):
@@ -75,67 +76,9 @@ class GlobalForestWatchIntegration(BaseIntegration):
         resp.raise_for_status()
         return resp.json()
 
-    async def coletar(self, dias_retroativos: int = 7) -> ColetaResultado:
-        if not self.is_configured():
-            return self.status_nao_configurada(
-                "Defina GFW_API_KEY no .env. Cadastre-se em "
-                "https://data-api.globalforestwatch.org/ para obter uma chave. "
-                "Sem a chave, esta integração permanece inativa — nenhum dado "
-                "de desmatamento é simulado."
-            )
-
-        data_limite = (datetime.now(timezone.utc) - timedelta(days=dias_retroativos)).strftime("%Y-%m-%d")
-
-        # "gfw_integrated_alerts" é um dataset raster-tile: o filtro espacial é
-        # feito via um campo "geometry" (GeoJSON) na requisição, não via WHERE
-        # latitude/longitude no SQL — e a tabela consultável se chama "results",
-        # não "data" (nomes documentados pela GFW para esse tipo de dataset).
-        sql = (
-            "SELECT latitude, longitude, gfw_integrated_alerts__date, "
-            "gfw_integrated_alerts__confidence "
-            f"FROM results WHERE gfw_integrated_alerts__date >= '{data_limite}' "
-            "LIMIT 10000"
-        )
-        geometry = {
-            "type": "Polygon",
-            "coordinates": [[
-                [AMAZONIA_LEGAL_BBOX["min_lon"], AMAZONIA_LEGAL_BBOX["min_lat"]],
-                [AMAZONIA_LEGAL_BBOX["max_lon"], AMAZONIA_LEGAL_BBOX["min_lat"]],
-                [AMAZONIA_LEGAL_BBOX["max_lon"], AMAZONIA_LEGAL_BBOX["max_lat"]],
-                [AMAZONIA_LEGAL_BBOX["min_lon"], AMAZONIA_LEGAL_BBOX["max_lat"]],
-                [AMAZONIA_LEGAL_BBOX["min_lon"], AMAZONIA_LEGAL_BBOX["min_lat"]],
-            ]],
-        }
-
-        url = f"{GFW_DATA_API_BASE}/dataset/{DATASET}/{DATASET_VERSION}/query/json"
-        headers = {
-            "x-api-key": settings.GFW_API_KEY,
-            "Origin": settings.GFW_ORIGIN_HEADER,
-        }
-
-        try:
-            async with httpx.AsyncClient(timeout=60.0, headers=headers, follow_redirects=True) as client:
-                data = await self._fetch_json(client, url, sql, geometry)
-        except httpx.HTTPStatusError as exc:
-            return ColetaResultado(
-                sucesso=False,
-                erro=(
-                    f"Global Forest Watch retornou HTTP {exc.response.status_code}: "
-                    f"{exc.response.text[:500]}. Verifique se a GFW_API_KEY é válida "
-                    "e se o domínio configurado em GFW_ORIGIN_HEADER está cadastrado "
-                    "nos 'domains' permitidos dessa chave na conta GFW."
-                ),
-                fonte_codigo=self.fonte_codigo,
-            )
-        except httpx.TransportError as exc:
-            return ColetaResultado(
-                sucesso=False,
-                erro=f"Falha de rede ao acessar Global Forest Watch: {exc}",
-                fonte_codigo=self.fonte_codigo,
-            )
-
+    def _parse_registros(self, rows: list[dict]) -> list[dict]:
         registros = []
-        for row in data.get("data", []):
+        for row in rows:
             try:
                 lat = float(row["latitude"])
                 lon = float(row["longitude"])
@@ -163,6 +106,75 @@ class GlobalForestWatchIntegration(BaseIntegration):
                 "fonte_codigo": self.fonte_codigo,
                 "dados_brutos": dict(row),
             })
+        return registros
+
+    async def _coletar_regiao(
+        self, client: httpx.AsyncClient, url: str, sql: str, nome_regiao: str, bbox: dict,
+    ) -> tuple[str, list[dict] | None, str | None]:
+        geometry = bbox_to_geojson_polygon(bbox)
+        try:
+            data = await self._fetch_json(client, url, sql, geometry)
+        except httpx.HTTPStatusError as exc:
+            return nome_regiao, None, f"HTTP {exc.response.status_code}: {exc.response.text[:300]}"
+        except httpx.TransportError as exc:
+            return nome_regiao, None, f"falha de rede: {exc}"
+
+        return nome_regiao, self._parse_registros(data.get("data", [])), None
+
+    async def coletar(self, dias_retroativos: int = 7) -> ColetaResultado:
+        if not self.is_configured():
+            return self.status_nao_configurada(
+                "Defina GFW_API_KEY no .env. Cadastre-se em "
+                "https://data-api.globalforestwatch.org/ para obter uma chave. "
+                "Sem a chave, esta integração permanece inativa — nenhum dado "
+                "de desmatamento é simulado."
+            )
+
+        data_limite = (datetime.now(timezone.utc) - timedelta(days=dias_retroativos)).strftime("%Y-%m-%d")
+        sql = (
+            "SELECT latitude, longitude, gfw_integrated_alerts__date, "
+            "gfw_integrated_alerts__confidence "
+            f"FROM results WHERE gfw_integrated_alerts__date >= '{data_limite}' "
+            "LIMIT 10000"
+        )
+
+        url = f"{GFW_DATA_API_BASE}/dataset/{DATASET}/{DATASET_VERSION}/query/json"
+        headers = {
+            "x-api-key": settings.GFW_API_KEY,
+            "Origin": settings.GFW_ORIGIN_HEADER,
+        }
+
+        async with httpx.AsyncClient(timeout=60.0, headers=headers, follow_redirects=True) as client:
+            resultados = await asyncio.gather(*[
+                self._coletar_regiao(client, url, sql, nome, bbox)
+                for nome, bbox in REGIOES_BRASIL_BBOX.items()
+            ])
+
+        registros: list[dict] = []
+        falhas: list[str] = []
+        for nome_regiao, registros_regiao, erro in resultados:
+            if erro is not None:
+                falhas.append(f"{nome_regiao} ({erro})")
+                logger.warning("Global Forest Watch: falha ao coletar região '%s': %s", nome_regiao, erro)
+            else:
+                registros.extend(registros_regiao)
+
+        if not registros and falhas:
+            return ColetaResultado(
+                sucesso=False,
+                erro=(
+                    "Falha em todas as regiões ao consultar Global Forest Watch: "
+                    + "; ".join(falhas)
+                ),
+                fonte_codigo=self.fonte_codigo,
+            )
+
+        if falhas:
+            logger.warning(
+                "Global Forest Watch: %d região(ões) falharam e foram ignoradas (%s); "
+                "demais regiões coletadas normalmente.",
+                len(falhas), ", ".join(falhas),
+            )
 
         logger.info("Global Forest Watch: %d alertas coletados no Brasil", len(registros))
         return ColetaResultado(sucesso=True, registros=registros, fonte_codigo=self.fonte_codigo)
