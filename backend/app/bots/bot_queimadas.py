@@ -7,21 +7,22 @@ from sqlalchemy import func
 
 from app.bots.base_bot import BaseBot, AnaliseBotResultado
 from app.models.models import FocoCalor
+from app.utils.regioes_brasil import filtrar_por_regiao
 
 
 class BotQueimadas(BaseBot):
     nome_bot = "bot_queimadas"
 
-    def analisar(self, db: Session, janela_horas: int = 24) -> AnaliseBotResultado:
+    def analisar(self, db: Session, janela_horas: int = 24, regiao: str | None = None) -> AnaliseBotResultado:
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(hours=janela_horas)
 
-        focos = (
+        query = (
             db.query(FocoCalor)
             .filter(FocoCalor.data_hora_deteccao >= inicio)
             .filter(FocoCalor.confianca.notin_(["l", "low", "0", "low_confidence"]))
-            .all()
         )
+        focos = filtrar_por_regiao(query, FocoCalor, regiao).all()
 
         if not focos:
             return AnaliseBotResultado(

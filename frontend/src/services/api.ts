@@ -33,23 +33,23 @@ export interface ChatResponse {
   aviso: string | null;
 }
 
-export const getDashboardSummary = (dias = 30) =>
-  api.get<DashboardSummary>("/dashboard/summary", { params: { dias } }).then((r) => r.data);
+export const getDashboardSummary = (dias = 30, regiao?: string) =>
+  api.get<DashboardSummary>("/dashboard/summary", { params: { dias, regiao: regiao || undefined } }).then((r) => r.data);
 
 export const getFontesStatus = () =>
   api.get<FonteStatus[]>("/fontes/status").then((r) => r.data);
 
-export const getMapaOcorrencias = (dias = 7) =>
-  api.get("/mapa/ocorrencias", { params: { dias } }).then((r) => r.data);
+export const getMapaOcorrencias = (dias = 7, regiao?: string) =>
+  api.get("/mapa/ocorrencias", { params: { dias, regiao: regiao || undefined } }).then((r) => r.data);
 
-export const getQueimadasEstatisticas = () =>
-  api.get("/queimadas/estatisticas").then((r) => r.data);
+export const getQueimadasEstatisticas = (regiao?: string) =>
+  api.get("/queimadas/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
-export const getHidrologiaEstatisticas = () =>
-  api.get("/hidrologia/estatisticas").then((r) => r.data);
+export const getHidrologiaEstatisticas = (regiao?: string) =>
+  api.get("/hidrologia/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
-export const getDesmatamentoEstatisticas = () =>
-  api.get("/desmatamento/estatisticas").then((r) => r.data);
+export const getDesmatamentoEstatisticas = (regiao?: string) =>
+  api.get("/desmatamento/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
 export const enviarMensagemChat = (mensagem: string, sessaoId?: string) =>
   api

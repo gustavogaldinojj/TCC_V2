@@ -4,20 +4,22 @@ import IndicatorCard from "../components/IndicatorCard";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import { DashboardSummary, getDashboardSummary } from "../services/api";
+import { REGIOES, useRegiao } from "../hooks/useRegiao";
 
 export default function DashboardPage() {
   const [dados, setDados] = useState<DashboardSummary | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [dias, setDias] = useState(30);
+  const { regiao, setRegiao } = useRegiao();
 
   useEffect(() => {
     setCarregando(true);
-    getDashboardSummary(dias)
+    getDashboardSummary(dias, regiao)
       .then(setDados)
       .catch((e) => setErro(e.message))
       .finally(() => setCarregando(false));
-  }, [dias]);
+  }, [dias, regiao]);
 
   const semDadosNenhuns =
     dados &&
@@ -29,15 +31,26 @@ export default function DashboardPage() {
     <div className="px-8 py-6">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-slate-800">Dashboard Ambiental</h1>
-        <select
-          value={dias}
-          onChange={(e) => setDias(Number(e.target.value))}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white"
-        >
-          <option value={7}>Últimos 7 dias</option>
-          <option value={30}>Últimos 30 dias</option>
-          <option value={90}>Últimos 90 dias</option>
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={regiao}
+            onChange={(e) => setRegiao(e.target.value)}
+            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white"
+          >
+            {REGIOES.map((r) => (
+              <option key={r.value} value={r.value}>{r.label}</option>
+            ))}
+          </select>
+          <select
+            value={dias}
+            onChange={(e) => setDias(Number(e.target.value))}
+            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white"
+          >
+            <option value={7}>Últimos 7 dias</option>
+            <option value={30}>Últimos 30 dias</option>
+            <option value={90}>Últimos 90 dias</option>
+          </select>
+        </div>
       </div>
 
       {erro && (
@@ -118,7 +131,7 @@ export default function DashboardPage() {
             />
           ) : (
             <div className="bg-white rounded-xl shadow-sm border border-slate-100 h-[480px] p-2">
-              <MapaOcorrencias dias={dias} />
+              <MapaOcorrencias dias={dias} regiao={regiao} />
             </div>
           )}
         </>
