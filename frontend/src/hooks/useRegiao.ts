@@ -2,15 +2,6 @@ import { useState } from "react";
 
 const STORAGE_KEY = "ecosmart_regiao";
 
-export const REGIOES = [
-  { value: "", label: "Brasil (todas as regiões)" },
-  { value: "norte", label: "Norte" },
-  { value: "nordeste", label: "Nordeste" },
-  { value: "centro_oeste", label: "Centro-Oeste" },
-  { value: "sudeste", label: "Sudeste" },
-  { value: "sul", label: "Sul" },
-];
-
 function lerRegiaoSalva(): string | null {
   try {
     return localStorage.getItem(STORAGE_KEY);
@@ -19,13 +10,20 @@ function lerRegiaoSalva(): string | null {
   }
 }
 
+// "" salvo é estado legado de quando existia a opção "Brasil (todas as
+// regiões)" — tratado como "ainda não escolheu" para forçar a escolha de
+// uma região específica.
+function regiaoValida(valor: string | null): boolean {
+  return valor !== null && valor !== "";
+}
+
 export function useRegiao() {
   const [regiao, setRegiaoState] = useState(() => lerRegiaoSalva() ?? "");
-  const [regiaoEscolhida, setRegiaoEscolhida] = useState(() => lerRegiaoSalva() !== null);
+  const [regiaoEscolhida, setRegiaoEscolhida] = useState(() => regiaoValida(lerRegiaoSalva()));
 
   function setRegiao(valor: string) {
     setRegiaoState(valor);
-    setRegiaoEscolhida(true);
+    setRegiaoEscolhida(regiaoValida(valor));
     try {
       localStorage.setItem(STORAGE_KEY, valor);
     } catch {

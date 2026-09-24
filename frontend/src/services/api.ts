@@ -17,12 +17,33 @@ export interface DashboardSummary {
   periodo_fim: string | null;
 }
 
+export interface Regiao {
+  codigo: string;
+  nome: string;
+}
+
+export const getRegioes = () =>
+  api.get<Regiao[]>("/regioes").then((r) => r.data);
+
 export interface FonteStatus {
   codigo: string;
   nome: string;
   status: string;
   ultima_coleta_sucesso: string | null;
   ultimo_erro: string | null;
+}
+
+export type NivelRisco = "normal" | "atencao" | "moderado" | "alto" | "critico" | "indeterminado";
+
+export interface AnaliseBotResponse {
+  sucesso: boolean;
+  resumo: string;
+  periodo_analisado: string;
+  fonte_dados: string;
+  nivel_risco: NivelRisco | null;
+  detalhes: Record<string, any>;
+  limitacoes: string;
+  erro?: string | null;
 }
 
 export interface ChatResponse {
@@ -43,13 +64,13 @@ export const getMapaOcorrencias = (dias = 7, regiao?: string) =>
   api.get("/mapa/ocorrencias", { params: { dias, regiao: regiao || undefined } }).then((r) => r.data);
 
 export const getQueimadasEstatisticas = (regiao?: string) =>
-  api.get("/queimadas/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
+  api.get<AnaliseBotResponse>("/queimadas/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
 export const getHidrologiaEstatisticas = (regiao?: string) =>
-  api.get("/hidrologia/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
+  api.get<AnaliseBotResponse>("/hidrologia/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
 export const getDesmatamentoEstatisticas = (regiao?: string) =>
-  api.get("/desmatamento/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
+  api.get<AnaliseBotResponse>("/desmatamento/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
 export const enviarMensagemChat = (mensagem: string, sessaoId?: string) =>
   api

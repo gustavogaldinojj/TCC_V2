@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.models import AlertaDesmatamento
-from app.schemas.schemas import AlertaDesmatamentoOut
+from app.schemas.schemas import AlertaDesmatamentoOut, AnaliseBotOut
 from app.bots.bot_desmatamento import BotDesmatamento
 from app.utils.regioes_brasil import filtrar_por_regiao
 
@@ -40,15 +40,8 @@ def listar_desmatamento(
     )
 
 
-@router.get("/desmatamento/estatisticas")
+@router.get("/desmatamento/estatisticas", response_model=AnaliseBotOut)
 def estatisticas_desmatamento(
     janela_dias: int = 30, regiao: Optional[str] = None, db: Session = Depends(get_db)
 ):
-    resultado = BotDesmatamento().analisar(db, janela_dias=janela_dias, regiao=regiao)
-    return {
-        "resumo": resultado.resumo,
-        "periodo_analisado": resultado.periodo_analisado,
-        "fonte_dados": resultado.fonte_dados,
-        "detalhes": resultado.detalhes,
-        "limitacoes": resultado.limitacoes,
-    }
+    return BotDesmatamento().analisar(db, janela_dias=janela_dias, regiao=regiao)

@@ -4,9 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.bots.base_bot import BaseBot, AnaliseBotResultado
-from app.models.models import AlertaDesmatamento
+from app.bots.base_bot import BaseBot, AnaliseBotResultado, classificar_por_limiar
+from app.models.models import AlertaDesmatamento, RiskLevel
 from app.utils.regioes_brasil import filtrar_por_regiao
+
+# Limiares de concentração de alertas (regra "desmatamento_area_concentrada",
+# ver app/services/regras_risco_seed.py): >=3 alertas próximos = atenção;
+# >=10 = alto.
+LIMIAR_ATENCAO_CLUSTER = 3
+LIMIAR_ALTO_CLUSTER = 10
 
 
 class BotDesmatamento(BaseBot):
@@ -32,6 +38,7 @@ class BotDesmatamento(BaseBot):
                 fonte_dados="global_forest_watch",
                 detalhes={"total_alertas": 0},
                 limitacoes="Verifique em /api/v1/fontes/status se a integração GFW está configurada.",
+                nivel_risco=RiskLevel.NORMAL.value,
             )
 
         por_estado: dict[str, int] = {}
@@ -46,11 +53,19 @@ class BotDesmatamento(BaseBot):
         maior_cluster = max(clusters.values()) if clusters else 0
 
         estado_top = max(por_estado, key=por_estado.get) if por_estado else "desconhecido"
+        nivel_risco = classificar_por_limiar(maior_cluster, LIMIAR_ATENCAO_CLUSTER, LIMIAR_ALTO_CLUSTER)
+
+        aviso_nivel = ""
+        if nivel_risco == RiskLevel.ALTO:
+            aviso_nivel = " Nível ALTO: concentração de alertas próximos entre si acima do limiar de referência."
+        elif nivel_risco == RiskLevel.ATENCAO:
+            aviso_nivel = " Nível de ATENÇÃO: concentração de alertas próximos entre si acima do usual."
 
         resumo = (
             f"{len(alertas)} alertas de perda de cobertura florestal nos últimos "
             f"{janela_dias} dias. Maior concentração espacial: {maior_cluster} "
             f"alertas próximos entre si. Estado com mais ocorrências: {estado_top}."
+            f"{aviso_nivel}"
         )
 
         return AnaliseBotResultado(
@@ -61,6 +76,7 @@ class BotDesmatamento(BaseBot):
             detalhes={
                 "total_alertas": len(alertas),
                 "por_estado": por_estado,
+                "estado_mais_afetado": estado_top,
                 "maior_cluster_espacial": maior_cluster,
             },
             limitacoes=(
@@ -68,4 +84,5 @@ class BotDesmatamento(BaseBot):
                 "automática de desmatamento ilegal — pode incluir manejo "
                 "florestal legal ou eventos naturais."
             ),
+            nivel_risco=nivel_risco.value,
         )

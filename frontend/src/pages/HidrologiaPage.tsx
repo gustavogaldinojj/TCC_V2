@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Droplets, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
-import { getHidrologiaEstatisticas } from "../services/api";
+import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
+import { AnaliseBotResponse, getHidrologiaEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
 export default function HidrologiaPage() {
-  const [analise, setAnalise] = useState<any>(null);
+  const [analise, setAnalise] = useState<AnaliseBotResponse | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const { regiao } = useRegiao();
@@ -35,12 +36,15 @@ export default function HidrologiaPage() {
       )}
 
       {analise && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 mb-6">
-          <h2 className="font-medium text-slate-700 dark:text-slate-200 mb-2">Análise do bot hidrológico</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-2">{analise.resumo}</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">Período: {analise.periodo_analisado}</p>
-          <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">⚠ {analise.limitacoes}</p>
-        </div>
+        <AnaliseRiscoCard
+          analise={analise}
+          titulo="Análise do bot hidrológico"
+          destaques={[
+            { label: "Pontos monitorados", valor: analise.detalhes.total_pontos_monitorados ?? 0 },
+            { label: "Pontos em alerta", valor: analise.detalhes.pontos_com_alerta?.length ?? 0 },
+            { label: "Dados insuficientes", valor: analise.detalhes.pontos_indeterminados ?? 0 },
+          ]}
+        />
       )}
 
       {analise?.detalhes?.total_pontos_monitorados === undefined ||
