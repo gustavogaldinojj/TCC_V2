@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.models import RegistroHidrologico
-from app.schemas.schemas import RegistroHidrologicoOut
+from app.schemas.schemas import RegistroHidrologicoOut, AnaliseBotOut
 from app.bots.bot_hidrologico import BotHidrologico
 from app.utils.regioes_brasil import filtrar_por_regiao
 
@@ -43,15 +43,8 @@ def listar_hidrologia(
     )
 
 
-@router.get("/hidrologia/estatisticas")
+@router.get("/hidrologia/estatisticas", response_model=AnaliseBotOut)
 def estatisticas_hidrologia(
     janela_dias: int = 30, regiao: Optional[str] = None, db: Session = Depends(get_db)
 ):
-    resultado = BotHidrologico().analisar(db, janela_dias=janela_dias, regiao=regiao)
-    return {
-        "resumo": resultado.resumo,
-        "periodo_analisado": resultado.periodo_analisado,
-        "fonte_dados": resultado.fonte_dados,
-        "detalhes": resultado.detalhes,
-        "limitacoes": resultado.limitacoes,
-    }
+    return BotHidrologico().analisar(db, janela_dias=janela_dias, regiao=regiao)

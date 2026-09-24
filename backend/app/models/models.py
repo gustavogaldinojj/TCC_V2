@@ -235,6 +235,51 @@ class ClassificacaoRisco(Base):
     regra = relationship("RegraRisco")
 
 
+class RegiaoGeografica(Base):
+    """
+    Bounding boxes de referência do território brasileiro (macrorregiões e
+    estados), usadas como filtro barato por latitude/longitude — não como
+    geometria exata dos limites (fronteiras reais são irregulares; ver
+    `fonte` de cada registro). Mantidas no banco (em vez de hardcoded no
+    código) para poderem ser auditadas/corrigidas sem depender de deploy,
+    seguindo o mesmo princípio de rastreabilidade usado em `RegraRisco`.
+    """
+    __tablename__ = "regioes_geograficas"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    codigo = Column(String(20), nullable=False, unique=True, index=True)  # "norte", "SP", "DF"...
+    nome = Column(String(100), nullable=False)
+    tipo = Column(String(20), nullable=False)  # "macrorregiao" | "estado"
+    min_lat = Column(Float, nullable=False)
+    max_lat = Column(Float, nullable=False)
+    min_lon = Column(Float, nullable=False)
+    max_lon = Column(Float, nullable=False)
+    fonte = Column(String(200))
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
+class PontoMonitoramentoHidrologico(Base):
+    """
+    Pontos de referência usados pela integração Open-Meteo Flood (a API
+    exige coordenadas específicas, não tem um "modo Brasil inteiro").
+    Mantidos no banco (em vez de hardcoded) para poderem ser expandidos/
+    corrigidos sem depender de deploy — mesmo princípio de
+    `RegiaoGeografica`. Lista inicial provisória: ver `fonte` de cada
+    registro.
+    """
+    __tablename__ = "pontos_monitoramento_hidrologico"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    nome = Column(String(150), nullable=False, unique=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    estado = Column(String(2))
+    bacia_hidrografica = Column(String(100))
+    fonte = Column(String(300))
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
 class ExecucaoBot(Base):
     """Histórico de execuções dos bots especializados (seção 12)."""
     __tablename__ = "execucoes_bot"

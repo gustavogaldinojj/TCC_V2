@@ -18,8 +18,10 @@ A API não fornece limiares de risco — esses vêm do módulo de regras
 (seção 8), nunca inventados aqui.
 
 Pontos de monitoramento: como a API exige coordenadas específicas (não
-há um "modo Brasil inteiro"), mantemos uma lista inicial e configurável
-de pontos de referência em grandes bacias brasileiras. Esta lista deve
+há um "modo Brasil inteiro"), usamos uma lista de pontos de referência em
+grandes bacias brasileiras, mantida no banco (tabela
+`pontos_monitoramento_hidrologico`, ver `app/utils/pontos_monitoramento_hidrologico.py`
+para o cache carregado no startup) — não hardcoded aqui. Esta lista deve
 ser expandida/validada com dados hidrográficos oficiais (ANA — Agência
 Nacional de Águas) antes de qualquer uso além de demonstração acadêmica.
 """
@@ -34,22 +36,11 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 from app.core.config import settings
 from app.integrations.base_integration import BaseIntegration, ColetaResultado
 from app.utils.brazil_boundary import validate_point_in_brazil
+from app.utils.pontos_monitoramento_hidrologico import PONTOS_MONITORAMENTO_CACHE
 
 logger = logging.getLogger(__name__)
 
 FLOOD_API_URL = "https://flood-api.open-meteo.com/v1/flood"
-
-# Pontos de referência iniciais (aproximados) em grandes bacias brasileiras.
-# ATENÇÃO: coordenadas ilustrativas para fins de demonstração acadêmica —
-# devem ser substituídas/validadas com estações oficiais da ANA antes de
-# qualquer uso operacional real.
-PONTOS_MONITORAMENTO = [
-    {"nome": "Rio Amazonas (Manaus)", "lat": -3.10, "lon": -60.02, "estado": "AM", "bacia": "Amazônica"},
-    {"nome": "Rio Negro (Manaus)", "lat": -3.13, "lon": -59.98, "estado": "AM", "bacia": "Amazônica"},
-    {"nome": "Rio Paraná (Porto Rico)", "lat": -22.77, "lon": -53.25, "estado": "PR", "bacia": "Platina"},
-    {"nome": "Rio São Francisco (Petrolina)", "lat": -9.39, "lon": -40.50, "estado": "PE", "bacia": "São Francisco"},
-    {"nome": "Rio Tietê (São Paulo)", "lat": -23.53, "lon": -46.63, "estado": "SP", "bacia": "Paraná/Tietê"},
-]
 
 
 class OpenMeteoFloodIntegration(BaseIntegration):
@@ -77,7 +68,7 @@ class OpenMeteoFloodIntegration(BaseIntegration):
         erros = []
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            for ponto in PONTOS_MONITORAMENTO:
+            for ponto in PONTOS_MONITORAMENTO_CACHE:
                 validacao = validate_point_in_brazil(ponto["lat"], ponto["lon"])
                 if not validacao["is_valid"]:
                     continue
@@ -141,6 +132,6 @@ class OpenMeteoFloodIntegration(BaseIntegration):
 
         logger.info(
             "Open-Meteo Flood: %d registros coletados de %d pontos (%d erros parciais)",
-            len(registros), len(PONTOS_MONITORAMENTO), len(erros),
+            len(registros), len(PONTOS_MONITORAMENTO_CACHE), len(erros),
         )
         return ColetaResultado(sucesso=True, registros=registros, fonte_codigo=self.fonte_codigo)

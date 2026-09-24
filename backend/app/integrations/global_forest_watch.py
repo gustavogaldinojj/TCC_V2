@@ -49,7 +49,8 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 from app.core.config import settings
 from app.integrations.base_integration import BaseIntegration, ColetaResultado
 from app.utils.brazil_boundary import validate_point_in_brazil
-from app.utils.regioes_brasil import REGIOES_BRASIL_BBOX, bbox_to_geojson_polygon
+from app.utils.regioes_brasil import REGIOES_BBOX_CACHE, bbox_to_geojson_polygon
+from app.utils.estados_brasil import resolver_estado_por_coordenada
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ class GlobalForestWatchIntegration(BaseIntegration):
                 "dataset": f"{DATASET}/{DATASET_VERSION}",
                 "resolucao_metros": 10.0,  # resolução documentada do gfw_integrated_alerts
                 "geo_validation_method": validacao["method"],
+                "estado": resolver_estado_por_coordenada(lat, lon),
                 "fonte_codigo": self.fonte_codigo,
                 "dados_brutos": dict(row),
             })
@@ -147,7 +149,7 @@ class GlobalForestWatchIntegration(BaseIntegration):
         async with httpx.AsyncClient(timeout=60.0, headers=headers, follow_redirects=True) as client:
             resultados = await asyncio.gather(*[
                 self._coletar_regiao(client, url, sql, nome, bbox)
-                for nome, bbox in REGIOES_BRASIL_BBOX.items()
+                for nome, bbox in REGIOES_BBOX_CACHE.items()
             ])
 
         registros: list[dict] = []
