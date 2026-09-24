@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.models import FocoCalor, RegistroHidrologico, AlertaDesmatamento, LeituraNivelAgua, SensorConfig
+from app.utils.regioes_brasil import filtrar_por_regiao, ponto_na_regiao
 
 router = APIRouter()
 
@@ -18,12 +19,14 @@ def ocorrencias_mapa(
     ),
     dias: int = Query(7, ge=1, le=365),
     estado: Optional[str] = None,
+    regiao: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """
     Retorna ocorrências georreferenciadas das categorias, já filtradas
-    por período/estado, no formato leve necessário para o mapa Leaflet
-    (evita sobrecarga: o frontend deve aplicar clustering na renderização).
+    por período/estado/região, no formato leve necessário para o mapa
+    Leaflet (evita sobrecarga: o frontend deve aplicar clustering na
+    renderização).
     """
     cats = [c.strip() for c in categorias.split(",")]
     agora = datetime.now(timezone.utc)
@@ -34,6 +37,7 @@ def ocorrencias_mapa(
         query = db.query(FocoCalor).filter(FocoCalor.data_hora_deteccao >= inicio)
         if estado:
             query = query.filter(FocoCalor.estado == estado.upper())
+        query = filtrar_por_regiao(query, FocoCalor, regiao)
         resultado["queimada"] = [
             {
                 "id": f.id, "lat": f.latitude, "lon": f.longitude,
@@ -47,6 +51,7 @@ def ocorrencias_mapa(
         query = db.query(RegistroHidrologico).filter(RegistroHidrologico.data_referencia >= inicio)
         if estado:
             query = query.filter(RegistroHidrologico.estado == estado.upper())
+        query = filtrar_por_regiao(query, RegistroHidrologico, regiao)
         resultado["hidrologia"] = [
             {
                 "id": r.id, "lat": r.latitude, "lon": r.longitude,
@@ -61,6 +66,7 @@ def ocorrencias_mapa(
         query = db.query(AlertaDesmatamento).filter(AlertaDesmatamento.data_alerta >= inicio)
         if estado:
             query = query.filter(AlertaDesmatamento.estado == estado.upper())
+        query = filtrar_por_regiao(query, AlertaDesmatamento, regiao)
         resultado["desmatamento"] = [
             {
                 "id": a.id, "lat": a.latitude, "lon": a.longitude,
@@ -72,7 +78,7 @@ def ocorrencias_mapa(
 
     if "sensor_nivel_agua" in cats:
         config = db.query(SensorConfig).first()
-        if config:
+        if config and ponto_na_regiao(config.latitude, config.longitude, regiao):
             ultima = (
                 db.query(LeituraNivelAgua)
                 .filter(LeituraNivelAgua.data_leitura >= inicio)

@@ -3,14 +3,16 @@ import { Droplets } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import { getHidrologiaEstatisticas } from "../services/api";
+import { useRegiao } from "../hooks/useRegiao";
 
 export default function HidrologiaPage() {
   const [analise, setAnalise] = useState<any>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const { regiao } = useRegiao();
 
   useEffect(() => {
-    getHidrologiaEstatisticas().then(setAnalise).catch((e) => setErro(e.message));
-  }, []);
+    getHidrologiaEstatisticas(regiao).then(setAnalise).catch((e) => setErro(e.message));
+  }, [regiao]);
 
   return (
     <div className="px-8 py-6">
@@ -38,7 +40,7 @@ export default function HidrologiaPage() {
         />
       ) : (
         <div className="bg-white rounded-xl shadow-sm border border-slate-100 h-[480px] p-2">
-          <MapaOcorrencias dias={30} />
+          <MapaOcorrencias dias={30} regiao={regiao} />
         </div>
       )}
     </div>

@@ -61,7 +61,7 @@ class NasaFirmsIntegration(BaseIntegration):
             resp.raise_for_status()
             return resp.text
 
-    async def coletar(self, day_range: int = 1, product: str = DEFAULT_PRODUCT) -> ColetaResultado:
+    async def coletar(self, day_range: int = 3, product: str = DEFAULT_PRODUCT) -> ColetaResultado:
         if not self.is_configured():
             return self.status_nao_configurada(
                 "Defina NASA_FIRMS_MAP_KEY no .env. Obtenha a chave em "

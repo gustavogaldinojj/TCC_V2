@@ -19,15 +19,15 @@ interface MapaData {
   sensor_nivel_agua: Ocorrencia[];
 }
 
-export default function MapaOcorrencias({ dias = 7 }: { dias?: number }) {
+export default function MapaOcorrencias({ dias = 7, regiao }: { dias?: number; regiao?: string }) {
   const [dados, setDados] = useState<MapaData | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    getMapaOcorrencias(dias)
+    getMapaOcorrencias(dias, regiao)
       .then(setDados)
       .catch((e) => setErro(e.message));
-  }, [dias]);
+  }, [dias, regiao]);
 
   if (erro) {
     return (
