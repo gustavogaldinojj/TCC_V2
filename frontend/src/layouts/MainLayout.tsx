@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   Leaf, LayoutDashboard, Flame, Droplets, TreeDeciduous, Gauge,
-  MessageCircle, FileText, Settings,
+  MessageCircle, FileText, Settings, Menu, X, Sun, Moon,
 } from "lucide-react";
+import { useDarkMode } from "../hooks/useDarkMode";
 
 const NAV_ITEMS = [
   { to: "/", label: "Sobre", icon: Leaf, end: true },
@@ -17,15 +19,38 @@ const NAV_ITEMS = [
 ];
 
 export default function MainLayout() {
+  const [menuAberto, setMenuAberto] = useState(false);
+  const { escuro, alternar } = useDarkMode();
+
   return (
     <div className="flex h-screen">
-      <aside className="w-64 flex-shrink-0 bg-forest-900 text-white flex flex-col">
-        <div className="flex items-center gap-2 px-5 py-5 border-b border-white/10">
-          <Leaf className="text-forest-500" size={28} />
-          <div>
-            <h1 className="font-bold text-lg leading-tight">EcoSmart</h1>
-            <p className="text-xs text-white/60 leading-tight">Monitor Ambiental</p>
+      {menuAberto && (
+        <div
+          className="fixed inset-0 bg-black/50 z-30 md:hidden"
+          onClick={() => setMenuAberto(false)}
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 flex-shrink-0 bg-forest-900 text-white flex flex-col transition-transform duration-200 md:static md:translate-x-0 ${
+          menuAberto ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 px-5 py-5 border-b border-white/10">
+          <div className="flex items-center gap-2">
+            <Leaf className="text-forest-500" size={28} />
+            <div>
+              <h1 className="font-bold text-lg leading-tight">EcoSmart</h1>
+              <p className="text-xs text-white/60 leading-tight">Monitor Ambiental</p>
+            </div>
           </div>
+          <button
+            onClick={() => setMenuAberto(false)}
+            className="md:hidden text-white/70 hover:text-white"
+            aria-label="Fechar menu"
+          >
+            <X size={22} />
+          </button>
         </div>
         <nav className="flex-1 py-4 px-2 space-y-1">
           {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
@@ -33,6 +58,7 @@ export default function MainLayout() {
               key={to}
               to={to}
               end={end}
+              onClick={() => setMenuAberto(false)}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                   isActive
@@ -46,15 +72,32 @@ export default function MainLayout() {
             </NavLink>
           ))}
         </nav>
+        <button
+          onClick={alternar}
+          className="mx-2 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+        >
+          {escuro ? <Sun size={18} /> : <Moon size={18} />}
+          {escuro ? "Modo claro" : "Modo escuro"}
+        </button>
         <div className="p-4 text-xs text-white/40 border-t border-white/10">
           Dados oficiais: NASA FIRMS, Open-Meteo, Global Forest Watch.
           <br />
           Não substitui alertas oficiais de emergência.
         </div>
       </aside>
-      <main className="flex-1 overflow-y-auto bg-slate-50">
-        <Outlet />
-      </main>
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <div className="md:hidden flex items-center gap-2 px-4 py-3 bg-forest-900 text-white">
+          <button onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
+            <Menu size={22} />
+          </button>
+          <Leaf className="text-forest-500" size={20} />
+          <span className="font-bold">EcoSmart</span>
+        </div>
+        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
