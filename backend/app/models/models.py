@@ -17,7 +17,7 @@ from sqlalchemy import (
     Column, String, Float, DateTime, Integer, Text, Boolean,
     ForeignKey, UniqueConstraint, Index, Enum as SAEnum,
 )
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -80,7 +80,7 @@ class FocoCalor(Base):
         Index("ix_foco_calor_geo", "latitude", "longitude"),
     )
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     data_hora_deteccao = Column(DateTime(timezone=True), nullable=False)
@@ -106,7 +106,7 @@ class RegistroHidrologico(Base):
         Index("ix_hidro_data", "data_referencia"),
     )
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     nome_ponto_monitoramento = Column(String(200))
@@ -132,7 +132,7 @@ class AlertaDesmatamento(Base):
         Index("ix_desmatamento_data", "data_alerta"),
     )
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     data_alerta = Column(DateTime(timezone=True), nullable=False)
@@ -173,7 +173,7 @@ class LeituraNivelAgua(Base):
         Index("ix_leitura_nivel_agua_data", "data_leitura"),
     )
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     distancia_cm = Column(Float, nullable=False)
     nivel_agua_cm = Column(Float, nullable=False)
     data_leitura = Column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -202,7 +202,7 @@ class RegraRisco(Base):
     regiao_aplicabilidade = Column(String(200))
     fonte_nome = Column(String(300))
     fonte_url = Column(String(500))
-    data_publicacao_fonte = Column(String(50))
+    data_publicacao_fonte = Column(String(300))
     justificativa_tecnica = Column(Text)
     limitacoes_conhecidas = Column(Text)
     metodo_classificacao = Column(Text)
@@ -220,7 +220,7 @@ class ClassificacaoRisco(Base):
     """
     __tablename__ = "classificacoes_risco"
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     categoria_ambiental = Column(String(30), nullable=False)
     regra_id = Column(Integer, ForeignKey("regras_risco.id"))
     nivel = Column(SAEnum(RiskLevel), nullable=False)
@@ -239,7 +239,7 @@ class ExecucaoBot(Base):
     """Histórico de execuções dos bots especializados (seção 12)."""
     __tablename__ = "execucoes_bot"
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     nome_bot = Column(String(50), nullable=False)
     iniciado_em = Column(DateTime(timezone=True), default=utcnow)
     finalizado_em = Column(DateTime(timezone=True))
@@ -252,7 +252,7 @@ class ConversaChat(Base):
     """Histórico de conversas do EcoSmart AI (seção 12)."""
     __tablename__ = "conversas_chat"
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     iniciado_em = Column(DateTime(timezone=True), default=utcnow)
     sessao_id = Column(String(100), index=True)
 
@@ -262,8 +262,8 @@ class ConversaChat(Base):
 class MensagemChat(Base):
     __tablename__ = "mensagens_chat"
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
-    conversa_id = Column(UUID(as_uuid=False), ForeignKey("conversas_chat.id"))
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    conversa_id = Column(String(36), ForeignKey("conversas_chat.id"))
     autor = Column(String(10))  # "user" | "assistant"
     conteudo = Column(Text, nullable=False)
     fontes_utilizadas = Column(JSONB)  # quais tabelas/período foram consultados
@@ -275,7 +275,7 @@ class MensagemChat(Base):
 class RelatorioGerado(Base):
     __tablename__ = "relatorios_gerados"
 
-    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    id = Column(String(36), primary_key=True, default=gen_uuid)
     titulo = Column(String(300))
     periodo_inicio = Column(DateTime(timezone=True))
     periodo_fim = Column(DateTime(timezone=True))

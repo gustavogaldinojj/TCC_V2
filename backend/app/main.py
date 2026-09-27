@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -14,6 +15,7 @@ from app.api.v1 import (
 from app.tasks.scheduler import iniciar_scheduler, parar_scheduler
 from app.models.models import DataSource, RegraRisco
 from app.services.regras_risco_seed import REGRAS_SEED
+from app.services.coleta_service import executar_todas_coletas
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -51,10 +53,23 @@ def _seed_dados_iniciais():
         db.close()
 
 
+async def _coleta_inicial():
+    """Popula os dados assim que o backend sobe, sem esperar o primeiro
+    intervalo do scheduler (roda em background, não bloqueia o startup)."""
+    db = SessionLocal()
+    try:
+        await executar_todas_coletas(db)
+    except Exception:
+        logger.exception("Falha ao executar coleta inicial na subida do backend")
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Iniciando EcoSmart Monitor (ambiente=%s)", settings.APP_ENV)
     _seed_dados_iniciais()
+    asyncio.create_task(_coleta_inicial())
     iniciar_scheduler()
     yield
     parar_scheduler()

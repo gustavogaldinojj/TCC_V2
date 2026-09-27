@@ -30,16 +30,45 @@
 
 - Documentação: https://data.globalforestwatch.org/api/search/definition/
 - Autenticação: `GFW_API_KEY`, obtida via cadastro em
-  https://data-api.globalforestwatch.org/
+  https://data-api.globalforestwatch.org/. A API exige também um header
+  `Origin` (`GFW_ORIGIN_HEADER` no `.env`, padrão `http://localhost`)
+  correspondente a um dos domínios cadastrados na chave (esquema
+  `APIKeyOriginHeader` da GFW) — sem isso, requisições válidas são
+  rejeitadas com HTTP 403.
 - Dataset usado: `gfw_integrated_alerts` (alertas integrados de perda de
-  cobertura florestal), consultado via sintaxe SQL sobre o endpoint
-  `/dataset/{dataset}/{version}/query`, exatamente como documentado
-  publicamente pela GFW.
+  cobertura florestal), consultado via `POST
+  /dataset/{dataset}/{version}/query/json`, com o SQL no corpo JSON e a
+  tabela `results` (não `data`) — formato exigido atualmente pela GFW para
+  esse dataset (uma requisição GET com o SQL na querystring é rejeitada).
+- **Consulta dividida em 5 regiões, em paralelo**: `gfw_integrated_alerts`
+  é um dataset raster-tile — consultar o Brasil inteiro numa única
+  geometria excede o timeout da GFW (HTTP 504). A coleta é dividida em 5
+  requisições concorrentes (`asyncio.gather`), uma por região do Brasil
+  (bounding boxes em `app/utils/regioes_brasil.py`), cada uma enviando um
+  GeoJSON Polygon no campo `geometry` da requisição (filtro espacial
+  exigido para datasets raster-tile, em vez de `WHERE latitude/longitude`
+  no SQL). Uma região que falhar isoladamente (timeout, erro de rede) é
+  ignorada com um aviso no log — a coleta só é marcada como falha se as 5
+  regiões falharem.
 - **Sem a chave configurada, esta integração permanece explicitamente
   "não configurada"** — nenhum alerta de desmatamento é inventado ou
   simulado. Este é o comportamento esperado até que o responsável pelo
   projeto cadastre uma chave.
 - Implementação: `backend/app/integrations/global_forest_watch.py`
+
+## 3.1 Sensor ESP32 (Nível de Água) — push, não pull
+
+- Ao contrário das três fontes acima (o backend busca os dados por
+  scheduler), o sensor de nível de água é o próprio dispositivo que envia
+  leituras: `POST /api/v1/sensores/nivel-agua`, autenticado por um token
+  de dispositivo (`X-Device-Token`) gerado no cadastro do sensor
+  (`PUT /api/v1/sensores/config`, protegido por `X-Admin-Token`).
+- O ESP32 envia a distância medida pelo sensor ultrassônico
+  (`distancia_cm`); o backend calcula o nível de água a partir da altura
+  de instalação cadastrada (`nivel_agua_cm = altura_instalacao_cm -
+  distancia_cm`) — o cálculo físico não fica no firmware.
+- Implementação: `backend/app/api/v1/sensores.py`,
+  `backend/app/models/models.py` (`SensorConfig`, `LeituraNivelAgua`).
 
 ## 4. Google AI Studio / Gemini (IA conversacional)
 

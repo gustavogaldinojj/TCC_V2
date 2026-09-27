@@ -6,20 +6,18 @@ from sqlalchemy.orm import Session
 
 from app.bots.base_bot import BaseBot, AnaliseBotResultado
 from app.models.models import AlertaDesmatamento
+from app.utils.regioes_brasil import filtrar_por_regiao
 
 
 class BotDesmatamento(BaseBot):
     nome_bot = "bot_desmatamento"
 
-    def analisar(self, db: Session, janela_dias: int = 30) -> AnaliseBotResultado:
+    def analisar(self, db: Session, janela_dias: int = 30, regiao: str | None = None) -> AnaliseBotResultado:
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(days=janela_dias)
 
-        alertas = (
-            db.query(AlertaDesmatamento)
-            .filter(AlertaDesmatamento.data_alerta >= inicio)
-            .all()
-        )
+        query = db.query(AlertaDesmatamento).filter(AlertaDesmatamento.data_alerta >= inicio)
+        alertas = filtrar_por_regiao(query, AlertaDesmatamento, regiao).all()
 
         if not alertas:
             return AnaliseBotResultado(

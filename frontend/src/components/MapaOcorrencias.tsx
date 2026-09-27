@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup, LayersControl, LayerGroup } from "react-leaflet";
 import { getMapaOcorrencias } from "../services/api";
+import { useDarkMode } from "../hooks/useDarkMode";
+
+const TILE = {
+  url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+};
 
 const BRASIL_CENTER: [number, number] = [-14.235, -51.9253];
 
@@ -19,30 +25,33 @@ interface MapaData {
   sensor_nivel_agua: Ocorrencia[];
 }
 
-export default function MapaOcorrencias({ dias = 7 }: { dias?: number }) {
+export default function MapaOcorrencias({ dias = 7, regiao }: { dias?: number; regiao?: string }) {
   const [dados, setDados] = useState<MapaData | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const { escuro } = useDarkMode();
 
   useEffect(() => {
-    getMapaOcorrencias(dias)
+    getMapaOcorrencias(dias, regiao)
       .then(setDados)
       .catch((e) => setErro(e.message));
-  }, [dias]);
+  }, [dias, regiao]);
 
   if (erro) {
     return (
-      <div className="h-full flex items-center justify-center text-sm text-red-500">
+      <div className="h-full flex items-center justify-center text-sm text-red-500 dark:text-red-400">
         Não foi possível carregar o mapa: {erro}
       </div>
     );
   }
 
   return (
-    <MapContainer center={BRASIL_CENTER} zoom={4} className="h-full w-full" scrollWheelZoom>
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+    <MapContainer
+      center={BRASIL_CENTER}
+      zoom={4}
+      className={`h-full w-full ${escuro ? "mapa-modo-escuro" : ""}`}
+      scrollWheelZoom
+    >
+      <TileLayer attribution={TILE.attribution} url={TILE.url} />
       <LayersControl position="topright">
         <LayersControl.Overlay checked name="Queimadas">
           <LayerGroup>

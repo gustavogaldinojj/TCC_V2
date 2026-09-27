@@ -55,11 +55,11 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex flex-col h-full px-8 py-6 max-w-3xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-800 mb-1 flex items-center gap-2">
+    <div className="flex flex-col h-full px-4 sm:px-8 py-6 max-w-3xl mx-auto">
+      <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-2">
         <Bot className="text-forest-600" /> EcoSmart AI
       </h1>
-      <p className="text-sm text-slate-500 mb-4">
+      <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
         Converse com o assistente ambiental. As respostas usam apenas dados reais coletados no sistema.
       </p>
 
@@ -69,7 +69,7 @@ export default function ChatPage() {
             <button
               key={s}
               onClick={() => enviar(s)}
-              className="text-xs bg-white border border-slate-200 rounded-full px-3 py-1.5 hover:bg-forest-50 hover:border-forest-300 transition-colors"
+              className="text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-full px-3 py-1.5 hover:bg-forest-50 dark:hover:bg-slate-700 hover:border-forest-300 transition-colors"
             >
               {s}
             </button>
@@ -83,21 +83,23 @@ export default function ChatPage() {
             {m.autor === "assistant" && <Bot className="text-forest-600 flex-shrink-0 mt-1" size={20} />}
             <div
               className={`rounded-xl px-4 py-2.5 max-w-[80%] text-sm whitespace-pre-wrap ${
-                m.autor === "user" ? "bg-forest-600 text-white" : "bg-white border border-slate-200 text-slate-700"
+                m.autor === "user"
+                  ? "bg-forest-600 text-white"
+                  : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
               }`}
             >
               {m.conteudo}
               {m.aviso && (
-                <div className="mt-2 flex items-start gap-1 text-amber-600 text-xs">
+                <div className="mt-2 flex items-start gap-1 text-amber-600 dark:text-amber-400 text-xs">
                   <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
                   {m.aviso}
                 </div>
               )}
             </div>
-            {m.autor === "user" && <User className="text-slate-400 flex-shrink-0 mt-1" size={20} />}
+            {m.autor === "user" && <User className="text-slate-400 dark:text-slate-500 flex-shrink-0 mt-1" size={20} />}
           </div>
         ))}
-        {enviando && <p className="text-xs text-slate-400 ml-7">EcoSmart AI está processando...</p>}
+        {enviando && <p className="text-xs text-slate-400 dark:text-slate-500 ml-7">EcoSmart AI está processando...</p>}
         <div ref={fimRef} />
       </div>
 
@@ -112,7 +114,7 @@ export default function ChatPage() {
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           placeholder="Pergunte sobre queimadas, hidrologia ou desmatamento no Brasil..."
-          className="flex-1 border border-slate-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest-500"
+          className="flex-1 border border-slate-300 dark:border-slate-600 rounded-lg px-4 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-forest-500"
         />
         <button
           type="submit"
