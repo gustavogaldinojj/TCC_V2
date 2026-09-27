@@ -1,12 +1,24 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Leaf, MapPin, ArrowLeft, Sun, Moon } from "lucide-react";
-import { REGIOES, useRegiao } from "../hooks/useRegiao";
+import { Leaf, MapPin, ArrowLeft, Sun, Moon, Loader2 } from "lucide-react";
+import { useRegiao } from "../hooks/useRegiao";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { Regiao, getRegioes } from "../services/api";
 
 export default function EscolherRegiaoPage() {
   const { setRegiao } = useRegiao();
   const { escuro, alternar } = useDarkMode();
   const navigate = useNavigate();
+  const [regioes, setRegioes] = useState<Regiao[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    getRegioes()
+      .then(setRegioes)
+      .catch((e) => setErro(e.message))
+      .finally(() => setCarregando(false));
+  }, []);
 
   function escolher(valor: string) {
     setRegiao(valor);
@@ -46,17 +58,25 @@ export default function EscolherRegiaoPage() {
           pelo seletor no topo do Dashboard.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {REGIOES.map((r) => (
-            <button
-              key={r.value}
-              onClick={() => escolher(r.value)}
-              className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 hover:border-forest-500 hover:shadow-md transition-all text-left"
-            >
-              <p className="font-medium text-slate-800 dark:text-slate-100">{r.label}</p>
-            </button>
-          ))}
-        </div>
+        {erro && <p className="text-red-600 dark:text-red-400 text-sm mb-4">Erro ao carregar regiões: {erro}</p>}
+
+        {carregando ? (
+          <p className="text-slate-500 dark:text-slate-400 text-sm flex items-center justify-center gap-2">
+            <Loader2 size={16} className="animate-spin" /> Carregando regiões...
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {regioes.map((r) => (
+              <button
+                key={r.codigo}
+                onClick={() => escolher(r.codigo)}
+                className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 hover:border-forest-500 hover:shadow-md transition-all text-left"
+              >
+                <p className="font-medium text-slate-800 dark:text-slate-100">{r.nome}</p>
+              </button>
+            ))}
+          </div>
+        )}
       </main>
     </div>
   );

@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Flame, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
-import { getQueimadasEstatisticas } from "../services/api";
+import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
+import { AnaliseBotResponse, getQueimadasEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
 export default function QueimadasPage() {
-  const [analise, setAnalise] = useState<any>(null);
+  const [analise, setAnalise] = useState<AnaliseBotResponse | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const { regiao } = useRegiao();
@@ -35,12 +36,15 @@ export default function QueimadasPage() {
       )}
 
       {analise && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 mb-6">
-          <h2 className="font-medium text-slate-700 dark:text-slate-200 mb-2">Análise do bot de queimadas</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-2">{analise.resumo}</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">Período: {analise.periodo_analisado}</p>
-          <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">⚠ {analise.limitacoes}</p>
-        </div>
+        <AnaliseRiscoCard
+          analise={analise}
+          titulo="Análise do bot de queimadas"
+          destaques={[
+            { label: "Total de focos", valor: analise.detalhes.total_focos ?? 0 },
+            { label: "Estado mais afetado", valor: analise.detalhes.estado_mais_afetado ?? "—" },
+            { label: "Maior concentração", valor: analise.detalhes.maior_cluster_espacial ?? 0 },
+          ]}
+        />
       )}
 
       {analise?.detalhes?.total_focos === 0 ? (

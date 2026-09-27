@@ -8,6 +8,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.models.models import RiskLevel
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,6 +22,17 @@ class AnaliseBotResultado:
     detalhes: dict[str, Any] = field(default_factory=dict)
     limitacoes: str = ""
     erro: str | None = None
+    nivel_risco: str | None = None
+
+
+def classificar_por_limiar(valor: float, limite_atencao: float, limite_alto: float) -> RiskLevel:
+    """Classifica um valor numérico em normal/atenção/alto conforme dois limiares
+    documentados em `RegraRisco` (ver `regras_risco_seed.py`)."""
+    if valor >= limite_alto:
+        return RiskLevel.ALTO
+    if valor >= limite_atencao:
+        return RiskLevel.ATENCAO
+    return RiskLevel.NORMAL
 
 
 class BaseBot(ABC):
