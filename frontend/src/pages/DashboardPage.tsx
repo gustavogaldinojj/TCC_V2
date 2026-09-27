@@ -3,15 +3,20 @@ import { Flame, Droplets, TreeDeciduous, RadioTower, Gauge } from "lucide-react"
 import IndicatorCard from "../components/IndicatorCard";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
-import { DashboardSummary, getDashboardSummary } from "../services/api";
-import { REGIOES, useRegiao } from "../hooks/useRegiao";
+import { DashboardSummary, Regiao, getDashboardSummary, getRegioes } from "../services/api";
+import { useRegiao } from "../hooks/useRegiao";
 
 export default function DashboardPage() {
   const [dados, setDados] = useState<DashboardSummary | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [dias, setDias] = useState(30);
+  const [regioes, setRegioes] = useState<Regiao[]>([]);
   const { regiao, setRegiao } = useRegiao();
+
+  useEffect(() => {
+    getRegioes().then(setRegioes).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setCarregando(true);
@@ -37,8 +42,8 @@ export default function DashboardPage() {
             onChange={(e) => setRegiao(e.target.value)}
             className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
           >
-            {REGIOES.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
+            {regioes.map((r) => (
+              <option key={r.codigo} value={r.codigo}>{r.nome}</option>
             ))}
           </select>
           <select

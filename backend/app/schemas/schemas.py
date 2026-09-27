@@ -111,6 +111,28 @@ class DashboardSummaryOut(BaseModel):
     periodo_fim: Optional[datetime]
 
 
+class RegiaoOut(BaseModel):
+    codigo: str
+    nome: str
+
+    class Config:
+        from_attributes = True
+
+
+class AnaliseBotOut(BaseModel):
+    sucesso: bool
+    resumo: str
+    periodo_analisado: str
+    fonte_dados: str
+    nivel_risco: Optional[str] = None
+    detalhes: dict[str, Any] = {}
+    limitacoes: str = ""
+    erro: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
 class ChatRequest(BaseModel):
     mensagem: str
     sessao_id: Optional[str] = None
