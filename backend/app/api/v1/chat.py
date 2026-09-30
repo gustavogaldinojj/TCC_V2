@@ -27,10 +27,20 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(conversa)
 
+    # Últimas mensagens já trocadas nesta sessão (antes de inserir a atual),
+    # para o bot poder responder perguntas de acompanhamento com memória.
+    historico = list(reversed(
+        db.query(MensagemChat)
+        .filter_by(conversa_id=conversa.id)
+        .order_by(MensagemChat.criado_em.desc())
+        .limit(10)
+        .all()
+    ))
+
     db.add(MensagemChat(conversa_id=conversa.id, autor="user", conteudo=payload.mensagem))
     db.commit()
 
-    resultado = BotGerenciador().responder(db, payload.mensagem)
+    resultado = BotGerenciador().responder(db, payload.mensagem, historico=historico)
 
     db.add(MensagemChat(
         conversa_id=conversa.id,

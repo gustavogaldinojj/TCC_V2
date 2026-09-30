@@ -119,6 +119,7 @@ export default function ChatPage() {
         <button
           type="submit"
           disabled={enviando}
+          aria-label="Enviar mensagem"
           className="bg-forest-600 hover:bg-forest-700 disabled:opacity-50 text-white rounded-lg px-4 py-2.5"
         >
           <Send size={18} />

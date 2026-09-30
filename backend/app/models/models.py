@@ -78,6 +78,7 @@ class FocoCalor(Base):
                           name="uq_foco_calor_dedup"),
         Index("ix_foco_calor_data_hora", "data_hora_deteccao"),
         Index("ix_foco_calor_geo", "latitude", "longitude"),
+        Index("ix_foco_calor_estado_data", "estado", "data_hora_deteccao"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
@@ -104,6 +105,7 @@ class RegistroHidrologico(Base):
         UniqueConstraint("latitude", "longitude", "data_referencia", "tipo_dado", "modelo_origem",
                           name="uq_hidro_dedup"),
         Index("ix_hidro_data", "data_referencia"),
+        Index("ix_hidro_estado_data", "estado", "data_referencia"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
@@ -130,6 +132,7 @@ class AlertaDesmatamento(Base):
         UniqueConstraint("latitude", "longitude", "data_alerta", "dataset",
                           name="uq_desmatamento_dedup"),
         Index("ix_desmatamento_data", "data_alerta"),
+        Index("ix_desmatamento_estado_data", "estado", "data_alerta"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)

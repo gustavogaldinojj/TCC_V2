@@ -38,6 +38,7 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Dashboard Ambiental</h1>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Filtrar por região"
             value={regiao}
             onChange={(e) => setRegiao(e.target.value)}
             className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
@@ -47,6 +48,7 @@ export default function DashboardPage() {
             ))}
           </select>
           <select
+            aria-label="Filtrar por período"
             value={dias}
             onChange={(e) => setDias(Number(e.target.value))}
             className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
