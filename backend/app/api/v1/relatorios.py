@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.models import RelatorioGerado
+from app.schemas.schemas import RelatorioOut
 from app.bots.bot_analitico import BotAnalitico
 
 router = APIRouter()
 
 
-@router.get("/relatorios")
+@router.get("/relatorios", response_model=RelatorioOut)
 def gerar_relatorio(
     dias: int = Query(30, ge=1, le=365),
     estado: Optional[str] = None,

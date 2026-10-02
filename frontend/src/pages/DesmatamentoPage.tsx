@@ -3,6 +3,7 @@ import { TreeDeciduous, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
+import GraficoTendencia from "../components/GraficoTendencia";
 import { AnaliseBotResponse, getDesmatamentoEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -44,6 +45,14 @@ export default function DesmatamentoPage() {
             { label: "Estado mais afetado", valor: analise.detalhes.estado_mais_afetado ?? "—" },
             { label: "Maior concentração", valor: analise.detalhes.maior_cluster_espacial ?? 0 },
           ]}
+        />
+      )}
+
+      {analise && (
+        <GraficoTendencia
+          titulo="Alertas de desmatamento por dia (últimos 30 dias)"
+          dados={analise.detalhes.serie_diaria ?? []}
+          corLinha="#16a34a"
         />
       )}
 

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     GFW_ORIGIN_HEADER: str = "http://localhost"
 
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.8-flash"
 
     CORS_ORIGINS: str = "http://localhost:5173"
 
@@ -30,7 +30,10 @@ class Settings(BaseSettings):
     COLETA_INTERVALO_HIDROLOGIA_MIN: int = 180
     COLETA_INTERVALO_DESMATAMENTO_MIN: int = 360
 
-    API_ADMIN_TOKEN: str = "changeme"
+    # Sem valor padrão de propósito: um token previsível protegendo
+    # endpoints administrativos é pior do que a aplicação falhar ao subir
+    # sem configurá-lo.
+    API_ADMIN_TOKEN: str
 
     @property
     def cors_origins_list(self) -> List[str]:

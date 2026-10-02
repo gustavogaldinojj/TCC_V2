@@ -10,6 +10,7 @@ from app.models.models import LeituraNivelAgua, SensorConfig, DataSource
 from app.schemas.schemas import (
     SensorLeituraIn, SensorLeituraOut,
     SensorConfigIn, SensorConfigOut, SensorConfigComTokenOut,
+    AnaliseBotOut,
 )
 from app.bots.bot_sensor_nivel_agua import BotSensorNivelAgua
 from app.utils.brazil_boundary import validate_point_in_brazil
@@ -116,13 +117,6 @@ def listar_leituras_sensor(
     )
 
 
-@router.get("/sensores/estatisticas")
+@router.get("/sensores/estatisticas", response_model=AnaliseBotOut)
 def estatisticas_sensor(janela_dias: int = 30, db: Session = Depends(get_db)):
-    resultado = BotSensorNivelAgua().analisar(db, janela_dias=janela_dias)
-    return {
-        "resumo": resultado.resumo,
-        "periodo_analisado": resultado.periodo_analisado,
-        "fonte_dados": resultado.fonte_dados,
-        "detalhes": resultado.detalhes,
-        "limitacoes": resultado.limitacoes,
-    }
+    return BotSensorNivelAgua().analisar(db, janela_dias=janela_dias)

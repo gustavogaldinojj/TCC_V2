@@ -3,6 +3,7 @@ import { Droplets, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
+import GraficoTendencia from "../components/GraficoTendencia";
 import { AnaliseBotResponse, getHidrologiaEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -44,6 +45,14 @@ export default function HidrologiaPage() {
             { label: "Pontos em alerta", valor: analise.detalhes.pontos_com_alerta?.length ?? 0 },
             { label: "Dados insuficientes", valor: analise.detalhes.pontos_indeterminados ?? 0 },
           ]}
+        />
+      )}
+
+      {analise && (
+        <GraficoTendencia
+          titulo="Registros hidrológicos observados por dia (últimos 30 dias)"
+          dados={analise.detalhes.serie_diaria ?? []}
+          corLinha="#0284c7"
         />
       )}
 
