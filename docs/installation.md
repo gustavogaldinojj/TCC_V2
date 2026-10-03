@@ -11,7 +11,8 @@
    cp .env.example .env
    ```
 2. Edite o `.env` e preencha ao menos:
-   - `POSTGRES_PASSWORD` (defina uma senha)
+   - `DATABASE_URL` (connection string do Neon — veja a seção "Produção vs.
+     desenvolvimento local" abaixo se quiser usar um Postgres local em vez disso)
    - `NASA_FIRMS_MAP_KEY` (opcional, mas necessária para dados reais de queimadas)
    - `GFW_API_KEY` (opcional, necessária para dados de desmatamento)
    - `GEMINI_API_KEY` (opcional, necessária para o chatbot usar IA generativa)
@@ -33,8 +34,31 @@
    ```bash
    docker compose down
    ```
-   Os dados do PostgreSQL persistem no volume `postgres_data` entre reinicializações.
-   Para apagar tudo, incluindo os dados: `docker compose down -v`.
+   No modo local (ver abaixo), os dados do PostgreSQL persistem no volume
+   `postgres_data` entre reinicializações; para apagar tudo, incluindo os
+   dados: `docker compose down -v`. No modo produção (Neon), não há volume
+   local — os dados ficam só na nuvem.
+
+## Produção (Neon) vs. desenvolvimento local
+
+Por padrão o projeto conecta no banco de produção na nuvem (Neon). Para
+desenvolver sem encher esse banco compartilhado com dados de teste, existe
+um modo local: um Postgres+PostGIS descartável, subido pelo próprio
+`docker-compose.yml`.
+
+Os pontos de alternância estão marcados com `>>> MODO LOCAL <<<` em dois
+arquivos — comente/descomente os dois lados juntos:
+
+- **`.env`**: a linha de `DATABASE_URL` ativa (comente a do Neon,
+  descomente a local, ou vice-versa).
+- **`docker-compose.yml`**: o serviço `postgres` inteiro, o `depends_on`
+  do `backend`, e o volume `postgres_data` no topo do arquivo.
+
+No modo local, as migrações (Alembic) e o seed inicial de dados de
+referência rodam automaticamente no primeiro start do backend — não é
+preciso nenhum script manual. As integrações externas (NASA FIRMS, GFW,
+Open-Meteo) continuam usando as mesmas chaves de API do `.env`; só o
+destino dos dados coletados muda (Postgres local em vez do Neon).
 
 ## Verificando a coleta de dados
 
