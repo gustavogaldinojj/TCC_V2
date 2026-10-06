@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     GFW_ORIGIN_HEADER: str = "http://localhost"
 
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-flash-latest"
 
     CORS_ORIGINS: str = "http://localhost:5173"
 
