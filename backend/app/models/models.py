@@ -226,7 +226,9 @@ class ClassificacaoRisco(Base):
     id = Column(String(36), primary_key=True, default=gen_uuid)
     categoria_ambiental = Column(String(30), nullable=False)
     regra_id = Column(Integer, ForeignKey("regras_risco.id"))
-    nivel = Column(SAEnum(RiskLevel), nullable=False)
+    # values_callable: grava o .value do enum ("alto") em vez do .name
+    # ("ALTO") — o tipo risklevel no Postgres só aceita os valores minúsculos.
+    nivel = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
     estado = Column(String(2))
     periodo_inicio = Column(DateTime(timezone=True))
     periodo_fim = Column(DateTime(timezone=True))
@@ -331,3 +333,63 @@ class RelatorioGerado(Base):
     estado_filtro = Column(String(2))
     conteudo_json = Column(JSONB)
     criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
+class Usuario(Base):
+    """
+    Conta de usuário (seção de alertas por responsabilidade regional).
+    Cadastro é aberto (qualquer um pode criar conta) — o dashboard
+    continua acessível sem login; uma conta só importa para quem for
+    designado responsável por um estado (ou quiser virar admin).
+    """
+    __tablename__ = "usuarios"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    nome = Column(String(200), nullable=False)
+    email = Column(String(300), nullable=False, unique=True, index=True)
+    senha_hash = Column(String(300), nullable=False)
+    is_admin = Column(Boolean, default=False, nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    responsabilidades = relationship(
+        "ResponsabilidadeEstado", back_populates="usuario", cascade="all, delete-orphan"
+    )
+
+
+class ResponsabilidadeEstado(Base):
+    """
+    Define que um usuário é responsável por um estado (opcionalmente só
+    por uma categoria ambiental específica) — usado para decidir quem
+    recebe e-mail de alerta quando o risco naquele estado fica alto.
+    """
+    __tablename__ = "responsabilidades_estado"
+    __table_args__ = (
+        UniqueConstraint("usuario_id", "estado", "categoria_ambiental",
+                          name="uq_responsabilidade_usuario_estado_categoria"),
+    )
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    estado = Column(String(2), nullable=False)
+    # None = todas as categorias (queimada/hidrologia/desmatamento)
+    categoria_ambiental = Column(String(30), nullable=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    usuario = relationship("Usuario", back_populates="responsabilidades")
+
+
+class AlertaEnviado(Base):
+    """
+    Registro de um alerta de risco já enviado por e-mail — existe só para
+    deduplicação (não reenviar o mesmo alerta a cada ciclo do job
+    enquanto o risco permanecer alto).
+    """
+    __tablename__ = "alertas_enviados"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    estado = Column(String(2), nullable=False)
+    categoria_ambiental = Column(String(30), nullable=False)
+    nivel_risco = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    enviado_em = Column(DateTime(timezone=True), default=utcnow)

@@ -213,3 +213,60 @@ class ChatResponse(BaseModel):
     fontes_utilizadas: dict[str, Any]
     periodo_consultado: Optional[str]
     aviso: Optional[str] = None
+
+
+class UsuarioRegistrarIn(BaseModel):
+    nome: str
+    email: str
+    senha: str
+
+
+class UsuarioLoginIn(BaseModel):
+    email: str
+    senha: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class ResponsabilidadeEstadoOut(BaseModel):
+    id: str
+    estado: str
+    categoria_ambiental: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioOut(BaseModel):
+    id: str
+    nome: str
+    email: str
+    is_admin: bool
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioComResponsabilidadesOut(UsuarioOut):
+    responsabilidades: list[ResponsabilidadeEstadoOut] = []
+
+
+class ResponsabilidadeEstadoIn(BaseModel):
+    estado: str
+    categoria_ambiental: Optional[str] = None
+
+
+class ResponsabilidadesDefinirIn(BaseModel):
+    responsabilidades: list[ResponsabilidadeEstadoIn]
+
+
+class UsuarioAtivoIn(BaseModel):
+    ativo: bool
+
+
+class UsuarioAdminIn(BaseModel):
+    is_admin: bool
