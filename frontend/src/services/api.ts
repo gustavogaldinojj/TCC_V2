@@ -74,7 +74,7 @@ export const getDesmatamentoEstatisticas = (regiao?: string) =>
 
 export const enviarMensagemChat = (mensagem: string, sessaoId?: string) =>
   api
-    .post<ChatResponse>("/chat", { mensagem, sessao_id: sessaoId })
+    .post<ChatResponse>("/chat", { mensagem, sessao_id: sessaoId }, { timeout: 60000 })
     .then((r) => r.data);
 
 export interface SensorConfig {

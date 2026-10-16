@@ -73,7 +73,7 @@
 ## 4. Google AI Studio / Gemini (IA conversacional)
 
 - Autenticação: `GEMINI_API_KEY` (obtida em https://aistudio.google.com/app/apikey)
-- Modelo padrão configurável via `GEMINI_MODEL` (ex: `gemini-2.0-flash`)
+- Modelo padrão configurável via `GEMINI_MODEL` (ex: `gemini-flash-latest`, alias que acompanha o Flash atual do Google)
 - O modelo **nunca** recebe acesso direto ao banco de dados. Todo contexto
   é montado por funções Python fixas (`bot_gerenciador.montar_contexto`),
   que consultam o PostgreSQL através dos bots especializados.
