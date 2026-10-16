@@ -17,3 +17,15 @@ def listar_regioes(db: Session = Depends(get_db)):
         .order_by(RegiaoGeografica.nome)
         .all()
     )
+
+
+@router.get("/estados", response_model=list[RegiaoOut])
+def listar_estados(db: Session = Depends(get_db)):
+    """As 27 UFs do Brasil (fonte: regioes_geograficas) — usado no
+    formulário de responsabilidades por estado."""
+    return (
+        db.query(RegiaoGeografica)
+        .filter_by(tipo="estado")
+        .order_by(RegiaoGeografica.nome)
+        .all()
+    )

@@ -133,6 +133,75 @@ class AnaliseBotOut(BaseModel):
         from_attributes = True
 
 
+class OcorrenciaQueimadaMapaOut(BaseModel):
+    id: str
+    lat: float
+    lon: float
+    data: str
+    confianca: Optional[str] = None
+    fonte: str
+
+
+class OcorrenciaHidrologiaMapaOut(BaseModel):
+    id: str
+    lat: float
+    lon: float
+    data: str
+    tipo_dado: str
+    vazao_m3s: Optional[float] = None
+    nome: Optional[str] = None
+    fonte: str
+
+
+class OcorrenciaDesmatamentoMapaOut(BaseModel):
+    id: str
+    lat: float
+    lon: float
+    data: str
+    dataset: Optional[str] = None
+    fonte: str
+
+
+class OcorrenciaSensorMapaOut(BaseModel):
+    id: Any
+    lat: float
+    lon: float
+    data: str
+    nivel_agua_cm: Optional[float] = None
+    nome: Optional[str] = None
+    status: str
+    fonte: str
+
+
+class MapaOcorrenciasOut(BaseModel):
+    queimada: list[OcorrenciaQueimadaMapaOut] = []
+    hidrologia: list[OcorrenciaHidrologiaMapaOut] = []
+    desmatamento: list[OcorrenciaDesmatamentoMapaOut] = []
+    sensor_nivel_agua: list[OcorrenciaSensorMapaOut] = []
+
+
+class RelatorioOut(BaseModel):
+    titulo: str
+    periodo_inicio: str
+    periodo_fim: str
+    filtros: dict[str, Optional[str]]
+    resumo_consolidado: str
+    detalhes: dict[str, Any]
+    metodologia: str
+    fontes: list[str]
+    limitacoes: str
+    aviso: str
+
+
+class ColetaManualOut(BaseModel):
+    fonte: str
+    sucesso: bool
+    registros_coletados: Optional[int] = 0
+    registros_novos: Optional[int] = 0
+    registros_duplicados: Optional[int] = 0
+    erro: Optional[str] = None
+
+
 class ChatRequest(BaseModel):
     mensagem: str
     sessao_id: Optional[str] = None
@@ -144,3 +213,60 @@ class ChatResponse(BaseModel):
     fontes_utilizadas: dict[str, Any]
     periodo_consultado: Optional[str]
     aviso: Optional[str] = None
+
+
+class UsuarioRegistrarIn(BaseModel):
+    nome: str
+    email: str
+    senha: str
+
+
+class UsuarioLoginIn(BaseModel):
+    email: str
+    senha: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class ResponsabilidadeEstadoOut(BaseModel):
+    id: str
+    estado: str
+    categoria_ambiental: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioOut(BaseModel):
+    id: str
+    nome: str
+    email: str
+    is_admin: bool
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioComResponsabilidadesOut(UsuarioOut):
+    responsabilidades: list[ResponsabilidadeEstadoOut] = []
+
+
+class ResponsabilidadeEstadoIn(BaseModel):
+    estado: str
+    categoria_ambiental: Optional[str] = None
+
+
+class ResponsabilidadesDefinirIn(BaseModel):
+    responsabilidades: list[ResponsabilidadeEstadoIn]
+
+
+class UsuarioAtivoIn(BaseModel):
+    ativo: bool
+
+
+class UsuarioAdminIn(BaseModel):
+    is_admin: bool

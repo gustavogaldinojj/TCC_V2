@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.models import FocoCalor, RegistroHidrologico, AlertaDesmatamento, LeituraNivelAgua, SensorConfig
+from app.schemas.schemas import MapaOcorrenciasOut
 from app.utils.regioes_brasil import filtrar_por_regiao, ponto_na_regiao
 
 router = APIRouter()
 
 
-@router.get("/mapa/ocorrencias")
+@router.get("/mapa/ocorrencias", response_model=MapaOcorrenciasOut)
 def ocorrencias_mapa(
     categorias: str = Query(
         "queimada,hidrologia,desmatamento,sensor_nivel_agua",

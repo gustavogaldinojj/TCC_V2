@@ -5,7 +5,7 @@ import statistics
 
 from sqlalchemy.orm import Session
 
-from app.bots.base_bot import BaseBot, AnaliseBotResultado, classificar_por_limiar
+from app.bots.base_bot import BaseBot, AnaliseBotResultado, classificar_por_limiar, serie_diaria_de_query
 from app.models.models import RegistroHidrologico, RiskLevel
 from app.utils.regioes_brasil import filtrar_por_regiao
 
@@ -28,13 +28,24 @@ class BotHidrologico(BaseBot):
         query = db.query(RegistroHidrologico).filter(RegistroHidrologico.data_referencia >= inicio)
         registros = filtrar_por_regiao(query, RegistroHidrologico, regiao).all()
 
+        # Série diária (registros observados por dia) para o gráfico de
+        # tendência — mesmo formato usado por queimadas/desmatamento.
+        query_observados = db.query(RegistroHidrologico).filter(
+            RegistroHidrologico.data_referencia >= inicio,
+            RegistroHidrologico.tipo_dado == "observado",
+        )
+        serie_diaria = serie_diaria_de_query(
+            filtrar_por_regiao(query_observados, RegistroHidrologico, regiao),
+            RegistroHidrologico.data_referencia,
+        )
+
         if not registros:
             return AnaliseBotResultado(
                 sucesso=True,
                 resumo=f"Nenhum dado hidrológico disponível para os últimos {janela_dias} dias.",
                 periodo_analisado=f"{inicio.isoformat()} a {agora.isoformat()}",
                 fonte_dados="open_meteo_flood",
-                detalhes={},
+                detalhes={"serie_diaria": serie_diaria},
                 limitacoes="Sem dados suficientes para avaliar tendências.",
                 nivel_risco=RiskLevel.INDETERMINADO.value,
             )
@@ -117,6 +128,7 @@ class BotHidrologico(BaseBot):
                 "pontos_classificados": pontos_classificados,
                 "total_pontos_monitorados": len(por_ponto),
                 "pontos_indeterminados": pontos_indeterminados,
+                "serie_diaria": serie_diaria,
             },
             limitacoes=(
                 "Vazão estimada por modelo hidrológico global não equivale ao "

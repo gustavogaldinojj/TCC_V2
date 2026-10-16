@@ -61,6 +61,16 @@ docker compose up --build
 
 Encerrar: `docker compose down`
 
+### Produção (Neon) vs. desenvolvimento local
+
+O projeto conecta por padrão no banco de produção na nuvem (Neon). Para
+desenvolver sem acumular dados de teste lá, há um modo local com um
+Postgres descartável subido pelo próprio `docker-compose.yml`. Os pontos
+de alternância estão marcados com `>>> MODO LOCAL <<<` no `.env` e no
+`docker-compose.yml` (comente/descomente os dois lados juntos: a linha de
+`DATABASE_URL` no `.env`, e o serviço `postgres` + `depends_on` + volume
+no `docker-compose.yml`).
+
 Instruções detalhadas em [`docs/installation.md`](docs/installation.md).
 
 ## Metodologia de classificação de risco

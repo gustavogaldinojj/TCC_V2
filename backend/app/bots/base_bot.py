@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.models import RiskLevel
@@ -33,6 +34,26 @@ def classificar_por_limiar(valor: float, limite_atencao: float, limite_alto: flo
     if valor >= limite_atencao:
         return RiskLevel.ATENCAO
     return RiskLevel.NORMAL
+
+
+def serie_diaria_de_query(query, coluna_data) -> list[dict]:
+    """A partir de uma query SQLAlchemy já filtrada (WHERE/região aplicados,
+    sem SELECT/GROUP BY definidos), agrega no próprio banco a contagem de
+    registros por dia. `coluna_data` é a coluna de data/hora do modelo
+    usada na query. Usado para alimentar gráficos de tendência no frontend
+    sem trazer as linhas inteiras para o Python."""
+    dia = func.date_trunc("day", coluna_data).label("dia")
+    agregada = query.with_entities(dia, func.count().label("total")).group_by(dia).order_by(dia)
+    return [{"data": linha.dia.date().isoformat(), "total": linha.total} for linha in agregada.all()]
+
+
+def variacao_pct(atual: float, historico: float) -> float | None:
+    """Variação percentual de `atual` frente a uma média histórica
+    `historico` (mesma unidade/normalização). None se não houver base
+    histórica para comparar (evita divisão por zero e falsas certezas)."""
+    if not historico:
+        return None
+    return round(((atual - historico) / historico) * 100, 1)
 
 
 class BaseBot(ABC):
