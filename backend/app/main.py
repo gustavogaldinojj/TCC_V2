@@ -10,12 +10,12 @@ from app.core.logging_config import configure_logging
 from app.core.database import SessionLocal
 from app.api.v1 import (
     health, dashboard, queimadas, hidrologia, desmatamento,
-    mapa, fontes, chat, admin, relatorios, sensores, regioes,
+    mapa, fontes, chat, admin, relatorios, sensores, regioes, auth, usuarios,
 )
 from app.tasks.scheduler import iniciar_scheduler, parar_scheduler
 from app.models.models import (
     DataSource, RegraRisco, RegiaoGeografica, FocoCalor, AlertaDesmatamento,
-    PontoMonitoramentoHidrologico,
+    PontoMonitoramentoHidrologico, Usuario,
 )
 from app.services.regras_risco_seed import REGRAS_SEED
 from app.services.regioes_geograficas_seed import REGIOES_GEOGRAFICAS_SEED
@@ -37,10 +37,15 @@ def _seed_dados_iniciais():
             ("open_meteo_flood", "Open-Meteo Flood API", "https://open-meteo.com/en/docs/flood-api"),
             ("global_forest_watch", "Global Forest Watch", "https://data.globalforestwatch.org/api/search/definition/"),
             ("sensor_nivel_agua", "Sensor ESP32 — Nível de Água", None),
+            ("email_alertas", "E-mail de Alertas (Resend)", "https://resend.com/docs"),
         ]
         for codigo, nome, url in fontes_iniciais:
             if not db.query(DataSource).filter_by(codigo=codigo).first():
-                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status="nao_configurada"))
+                status_inicial = (
+                    settings.integration_status(settings.RESEND_API_KEY)
+                    if codigo == "email_alertas" else "nao_configurada"
+                )
+                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status=status_inicial))
 
         for regra in REGRAS_SEED:
             existe = (
@@ -63,6 +68,27 @@ def _seed_dados_iniciais():
         logger.info("Seed inicial de fontes, regras de risco, regiões geográficas e pontos hidrológicos concluído.")
     except Exception:
         logger.exception("Falha ao popular dados iniciais (seed)")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _promover_admin_inicial():
+    """Promove a conta de ADMIN_EMAIL_INICIAL a admin, se ela já existir
+    (idempotente) — único jeito de nascer o primeiro admin, já que o
+    cadastro é aberto e não há fluxo de "promover a si mesmo". Não cria a
+    conta sozinho: a pessoa precisa se registrar normalmente primeiro."""
+    if not settings.ADMIN_EMAIL_INICIAL:
+        return
+    db = SessionLocal()
+    try:
+        usuario = db.query(Usuario).filter_by(email=settings.ADMIN_EMAIL_INICIAL).first()
+        if usuario and not usuario.is_admin:
+            usuario.is_admin = True
+            db.commit()
+            logger.info("Conta %s promovida a admin (ADMIN_EMAIL_INICIAL).", settings.ADMIN_EMAIL_INICIAL)
+    except Exception:
+        logger.exception("Falha ao promover admin inicial")
         db.rollback()
     finally:
         db.close()
@@ -123,6 +149,7 @@ async def _coleta_inicial():
 async def lifespan(app: FastAPI):
     logger.info("Iniciando EcoSmart Monitor (ambiente=%s)", settings.APP_ENV)
     _seed_dados_iniciais()
+    _promover_admin_inicial()
     _carregar_caches_geograficos_e_backfill()
     asyncio.create_task(_coleta_inicial())
     iniciar_scheduler()
@@ -159,6 +186,8 @@ app.include_router(admin.router, prefix=PREFIX, tags=["admin"])
 app.include_router(relatorios.router, prefix=PREFIX, tags=["relatorios"])
 app.include_router(sensores.router, prefix=PREFIX, tags=["sensores"])
 app.include_router(regioes.router, prefix=PREFIX, tags=["regioes"])
+app.include_router(auth.router, prefix=PREFIX, tags=["auth"])
+app.include_router(usuarios.router, prefix=PREFIX, tags=["usuarios"])
 
 
 @app.get("/")
