@@ -125,6 +125,36 @@ class RegistroHidrologico(Base):
     dados_brutos = Column(JSONB)
 
 
+class RegistroMeteorologico(Base):
+    """
+    Indicadores meteorológicos diários (chuva, vento, temperatura) —
+    Open-Meteo Forecast API. Diferente das demais tabelas, a linha de um
+    dia é ATUALIZADA a cada coleta (upsert), já que a previsão para uma
+    data muda até ela virar observação.
+    """
+    __tablename__ = "registros_meteorologicos"
+    __table_args__ = (
+        UniqueConstraint("latitude", "longitude", "data_referencia", name="uq_meteo_dedup"),
+        Index("ix_meteo_estado_data", "estado", "data_referencia"),
+    )
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    nome_ponto = Column(String(150))
+    estado = Column(String(2))
+    data_referencia = Column(DateTime(timezone=True), nullable=False)
+    tipo_dado = Column(String(20), nullable=False)  # observado|previsao
+    temp_max_c = Column(Float)
+    temp_min_c = Column(Float)
+    precipitacao_mm = Column(Float)
+    rajada_vento_kmh = Column(Float)
+    fonte_codigo = Column(String(50), default="open_meteo_clima")
+    geo_validation_method = Column(String(30))
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)
+
+
 class AlertaDesmatamento(Base):
     """Alertas de perda de cobertura florestal — GFW (seção 5.3)."""
     __tablename__ = "alertas_desmatamento"
@@ -285,6 +315,23 @@ class PontoMonitoramentoHidrologico(Base):
     criado_em = Column(DateTime(timezone=True), default=utcnow)
 
 
+class PontoMonitoramentoClima(Base):
+    """
+    Pontos consultados na Open-Meteo Forecast API (uma capital por UF) —
+    mantidos no banco pelo mesmo motivo de `PontoMonitoramentoHidrologico`.
+    """
+    __tablename__ = "pontos_monitoramento_clima"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    nome = Column(String(150), nullable=False, unique=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    estado = Column(String(2), nullable=False)
+    fonte = Column(String(300))
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
 class ExecucaoBot(Base):
     """Histórico de execuções dos bots especializados (seção 12)."""
     __tablename__ = "execucoes_bot"
@@ -392,4 +439,5 @@ class AlertaEnviado(Base):
     estado = Column(String(2), nullable=False)
     categoria_ambiental = Column(String(30), nullable=False)
     nivel_risco = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    resumo = Column(Text)
     enviado_em = Column(DateTime(timezone=True), default=utcnow)

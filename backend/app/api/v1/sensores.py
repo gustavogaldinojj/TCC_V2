@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -15,6 +15,7 @@ from app.schemas.schemas import (
 from app.bots.bot_sensor_nivel_agua import BotSensorNivelAgua
 from app.utils.brazil_boundary import validate_point_in_brazil
 from app.api.v1.admin import verificar_token_admin
+from app.services.alerta_service import alertar_sensor_nivel_agua
 
 router = APIRouter()
 
@@ -69,6 +70,7 @@ def salvar_config_sensor(payload: SensorConfigIn, db: Session = Depends(get_db))
 @router.post("/sensores/nivel-agua", response_model=SensorLeituraOut)
 def receber_leitura_sensor(
     payload: SensorLeituraIn,
+    background_tasks: BackgroundTasks,
     config: SensorConfig = Depends(verificar_token_dispositivo),
     db: Session = Depends(get_db),
 ):
@@ -92,6 +94,10 @@ def receber_leitura_sensor(
 
     db.commit()
     db.refresh(leitura)
+
+    # Alerta imediato (depois da resposta ao ESP32), sem esperar o job horário.
+    if config.limiar_alerta_cm and nivel_agua_cm >= config.limiar_alerta_cm:
+        background_tasks.add_task(alertar_sensor_nivel_agua, leitura.id)
     return leitura
 
 

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     COLETA_INTERVALO_QUEIMADAS_MIN: int = 60
     COLETA_INTERVALO_HIDROLOGIA_MIN: int = 180
     COLETA_INTERVALO_DESMATAMENTO_MIN: int = 360
+    COLETA_INTERVALO_CLIMA_MIN: int = 180
 
     # Sem valor padrão de propósito: um token previsível protegendo
     # endpoints administrativos é pior do que a aplicação falhar ao subir
@@ -46,10 +47,20 @@ class Settings(BaseSettings):
     # cadastro é aberto e não há fluxo de "promover a si mesmo".
     ADMIN_EMAIL_INICIAL: str | None = None
 
-    # ---------- E-mail de alertas (API HTTP, não SMTP) ----------
+    # ---------- E-mail de alertas (SMTP ou API HTTP do Resend) ----------
+    # "auto" = usa SMTP se SMTP_HOST estiver definido, senão Resend.
+    EMAIL_PROVEDOR: str = "auto"
     RESEND_API_KEY: str | None = None
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USUARIO: str | None = None
+    SMTP_SENHA: str | None = None
+    SMTP_USE_TLS: bool = True
     EMAIL_REMETENTE: str = "alertas@ecosmart.local"
     COLETA_INTERVALO_ALERTAS_MIN: int = 60
+    # Não reenvia o mesmo alerta (usuário+estado+categoria) dentro dessa
+    # janela, a menos que o nível de risco tenha piorado.
+    ALERTA_COOLDOWN_HORAS: int = 6
 
     @property
     def cors_origins_list(self) -> List[str]:

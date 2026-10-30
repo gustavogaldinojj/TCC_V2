@@ -195,3 +195,56 @@ export const definirUsuarioAdmin = (usuarioId: string, is_admin: boolean, token:
       { headers: { Authorization: `Bearer ${token}` } }
     )
     .then((r) => r.data);
+
+// ---------- Alertas por e-mail ----------
+
+export interface EmailStatus {
+  configurado: boolean;
+  provedor: "smtp" | "resend" | null;
+}
+
+export interface AlertaEnviado {
+  id: string;
+  email_destinatario: string;
+  estado: string;
+  categoria_ambiental: string;
+  nivel_risco: string;
+  resumo: string | null;
+  enviado_em: string | null;
+}
+
+export const getStatusEmail = (token: string) =>
+  api
+    .get<EmailStatus>("/alertas/status-email", { headers: { Authorization: `Bearer ${token}` } })
+    .then((r) => r.data);
+
+export const enviarEmailTeste = (token: string) =>
+  api
+    .post<{ enviado: boolean; destinatario: string; provedor: string }>(
+      "/alertas/teste",
+      null,
+      { headers: { Authorization: `Bearer ${token}` }, timeout: 40000 }
+    )
+    .then((r) => r.data);
+
+export const getHistoricoAlertas = (token: string, limite = 20) =>
+  api
+    .get<AlertaEnviado[]>("/alertas/historico", {
+      params: { limite },
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    .then((r) => r.data);
+
+// ---------- Hidrologia: risco de cheia por ponto ----------
+
+export interface SerieVazaoPonto {
+  ponto: string;
+  indice_cor: number;
+  media_historica_m3s: number | null;
+  limiar_atencao_m3s: number | null;
+  limiar_alto_m3s: number | null;
+  nivel_risco: NivelRisco;
+  variacao_atual_pct: number | null;
+  pico_previsto: { data: string; vazao_m3s: number; variacao_pct: number } | null;
+  serie: { data: string; vazao_m3s: number; tipo: "observado" | "previsao"; variacao_pct: number | null }[];
+}

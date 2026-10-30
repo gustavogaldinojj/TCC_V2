@@ -36,6 +36,33 @@ def classificar_por_limiar(valor: float, limite_atencao: float, limite_alto: flo
     return RiskLevel.NORMAL
 
 
+def classificar_por_limiares_3(
+    valor: float, limite_atencao: float, limite_alto: float, limite_critico: float,
+) -> RiskLevel:
+    """Mesma ideia de `classificar_por_limiar`, com um terceiro degrau
+    (crítico) — usado pelas regras de clima, que seguem as 3 faixas de
+    severidade dos avisos do INMET."""
+    if valor >= limite_critico:
+        return RiskLevel.CRITICO
+    return classificar_por_limiar(valor, limite_atencao, limite_alto)
+
+
+# Ordem de gravidade, para comparar e escolher o "pior" nível entre vários.
+ORDEM_RISCO = {
+    RiskLevel.INDETERMINADO: -1,
+    RiskLevel.NORMAL: 0,
+    RiskLevel.ATENCAO: 1,
+    RiskLevel.MODERADO: 2,
+    RiskLevel.ALTO: 3,
+    RiskLevel.CRITICO: 4,
+}
+
+
+def pior_nivel(niveis) -> RiskLevel:
+    """Nível mais grave de uma coleção (NORMAL se vazia)."""
+    return RiskLevel(max(niveis, key=lambda n: ORDEM_RISCO[RiskLevel(n)], default=RiskLevel.NORMAL))
+
+
 def serie_diaria_de_query(query, coluna_data) -> list[dict]:
     """A partir de uma query SQLAlchemy já filtrada (WHERE/região aplicados,
     sem SELECT/GROUP BY definidos), agrega no próprio banco a contagem de

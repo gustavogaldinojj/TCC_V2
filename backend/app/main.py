@@ -10,18 +10,22 @@ from app.core.logging_config import configure_logging
 from app.core.database import SessionLocal
 from app.api.v1 import (
     health, dashboard, queimadas, hidrologia, desmatamento,
-    mapa, fontes, chat, admin, relatorios, sensores, regioes, auth, usuarios,
+    mapa, fontes, chat, admin, relatorios, sensores, regioes, auth, usuarios, alertas,
 )
 from app.tasks.scheduler import iniciar_scheduler, parar_scheduler
 from app.models.models import (
     DataSource, RegraRisco, RegiaoGeografica, FocoCalor, AlertaDesmatamento,
-    PontoMonitoramentoHidrologico, Usuario,
+    PontoMonitoramentoHidrologico, PontoMonitoramentoClima, Usuario,
 )
 from app.services.regras_risco_seed import REGRAS_SEED
 from app.services.regioes_geograficas_seed import REGIOES_GEOGRAFICAS_SEED
 from app.services.pontos_monitoramento_seed import PONTOS_MONITORAMENTO_SEED
+from app.services.pontos_clima_seed import PONTOS_CLIMA_SEED
+from app.services.email_service import email_configurado
 from app.services.coleta_service import executar_todas_coletas
-from app.utils import regioes_brasil, estados_brasil, pontos_monitoramento_hidrologico
+from app.utils import (
+    regioes_brasil, estados_brasil, pontos_monitoramento_hidrologico, pontos_monitoramento_clima,
+)
 from sqlalchemy import update
 
 configure_logging()
@@ -35,17 +39,20 @@ def _seed_dados_iniciais():
         fontes_iniciais = [
             ("nasa_firms", "NASA FIRMS — Focos de Calor", "https://firms.modaps.eosdis.nasa.gov/api/"),
             ("open_meteo_flood", "Open-Meteo Flood API", "https://open-meteo.com/en/docs/flood-api"),
+            ("open_meteo_clima", "Open-Meteo Forecast API — Clima", "https://open-meteo.com/en/docs"),
             ("global_forest_watch", "Global Forest Watch", "https://data.globalforestwatch.org/api/search/definition/"),
             ("sensor_nivel_agua", "Sensor ESP32 — Nível de Água", None),
-            ("email_alertas", "E-mail de Alertas (Resend)", "https://resend.com/docs"),
+            ("email_alertas", "E-mail de Alertas (SMTP / Resend)", "https://resend.com/docs"),
         ]
         for codigo, nome, url in fontes_iniciais:
             if not db.query(DataSource).filter_by(codigo=codigo).first():
-                status_inicial = (
-                    settings.integration_status(settings.RESEND_API_KEY)
-                    if codigo == "email_alertas" else "nao_configurada"
-                )
-                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status=status_inicial))
+                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status="nao_configurada"))
+
+        # Status do e-mail reflete o .env a cada subida (credenciais podem
+        # ter sido adicionadas/removidas desde a última vez).
+        fonte_email = db.query(DataSource).filter_by(codigo="email_alertas").first()
+        if fonte_email is not None:
+            fonte_email.status = "configurada" if email_configurado() else "nao_configurada"
 
         for regra in REGRAS_SEED:
             existe = (
@@ -63,6 +70,10 @@ def _seed_dados_iniciais():
         for ponto in PONTOS_MONITORAMENTO_SEED:
             if not db.query(PontoMonitoramentoHidrologico).filter_by(nome=ponto["nome"]).first():
                 db.add(PontoMonitoramentoHidrologico(**ponto))
+
+        for ponto in PONTOS_CLIMA_SEED:
+            if not db.query(PontoMonitoramentoClima).filter_by(nome=ponto["nome"]).first():
+                db.add(PontoMonitoramentoClima(**ponto))
 
         db.commit()
         logger.info("Seed inicial de fontes, regras de risco, regiões geográficas e pontos hidrológicos concluído.")
@@ -124,6 +135,7 @@ def _carregar_caches_geograficos_e_backfill():
         regioes_brasil.carregar_cache(db)
         estados_brasil.carregar_cache(db)
         pontos_monitoramento_hidrologico.carregar_cache(db)
+        pontos_monitoramento_clima.carregar_cache(db)
         _backfill_estados_registros_existentes(db)
         logger.info("Cache de regiões/estados/pontos hidrológicos carregado e backfill de UF concluído.")
     except Exception:
@@ -160,7 +172,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="EcoSmart Monitor API",
-    description="Plataforma de monitoramento ambiental do Brasil — queimadas, hidrologia e desmatamento.",
+    description="Plataforma de monitoramento ambiental do Brasil — queimadas, hidrologia, desmatamento e clima.",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -188,6 +200,7 @@ app.include_router(sensores.router, prefix=PREFIX, tags=["sensores"])
 app.include_router(regioes.router, prefix=PREFIX, tags=["regioes"])
 app.include_router(auth.router, prefix=PREFIX, tags=["auth"])
 app.include_router(usuarios.router, prefix=PREFIX, tags=["usuarios"])
+app.include_router(alertas.router, prefix=PREFIX, tags=["alertas"])
 
 
 @app.get("/")

@@ -270,3 +270,24 @@ class UsuarioAtivoIn(BaseModel):
 
 class UsuarioAdminIn(BaseModel):
     is_admin: bool
+
+
+class EmailStatusOut(BaseModel):
+    configurado: bool
+    provedor: Optional[str] = None  # "smtp" | "resend" | None
+
+
+class EmailTesteOut(BaseModel):
+    enviado: bool
+    destinatario: str
+    provedor: str
+
+
+class AlertaEnviadoOut(BaseModel):
+    id: str
+    email_destinatario: str
+    estado: str
+    categoria_ambiental: str
+    nivel_risco: str
+    resumo: Optional[str] = None
+    enviado_em: Optional[datetime] = None
