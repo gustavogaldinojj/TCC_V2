@@ -3,6 +3,8 @@ import { Flame, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
+import GraficoRisco from "../components/GraficoRisco";
+import { seriesDeConcentracao } from "../components/seriesRisco";
 import { AnaliseBotResponse, getQueimadasEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -44,6 +46,26 @@ export default function QueimadasPage() {
             { label: "Estado mais afetado", valor: analise.detalhes.estado_mais_afetado ?? "—" },
             { label: "Maior concentração", valor: analise.detalhes.maior_cluster_espacial ?? 0 },
           ]}
+        />
+      )}
+
+      {analise && (
+        <GraficoRisco
+          titulo="Risco de queimada: maior concentração de focos por dia"
+          descricao={`Maior número de focos de calor a até 5 km uns dos outros no mesmo dia, nos estados com mais focos nos últimos 30 dias. Acima de 10 = atenção, acima de 30 = risco alto (focos espalhados não indicam incêndio grande; concentrados, sim).`}
+          series={seriesDeConcentracao(analise.detalhes.series_concentracao ?? [], {
+            unidade: "focos",
+            rotuloAtual: "Concentração nas últimas 24h",
+            rotuloTotal: "Total de focos (30 dias)",
+            limiarAtencao: analise.detalhes.limiar_atencao ?? 10,
+            acumulado: false,
+          })}
+          limiares={[
+            { valor: analise.detalhes.limiar_atencao ?? 10, rotulo: `Atenção (${analise.detalhes.limiar_atencao ?? 10})`, nivel: "atencao" },
+            { valor: analise.detalhes.limiar_alto ?? 30, rotulo: `Alto (${analise.detalhes.limiar_alto ?? 30})`, nivel: "alto" },
+          ]}
+          formatarValor={(v) => `${v}`}
+          semDados="Nenhum foco de calor nos últimos 30 dias."
         />
       )}
 

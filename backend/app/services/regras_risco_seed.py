@@ -140,4 +140,98 @@ REGRAS_SEED = [
         "metodo_classificacao": "Comparação direta da última leitura com o limiar configurado pelo usuário.",
         "experimental": True,
     },
+
+    # ---------- Clima (Open-Meteo Forecast API) ----------
+    {
+        "codigo": "clima_chuva_acumulada",
+        "versao": "1.0.0",
+        "categoria_ambiental": "clima",
+        "nome_indicador": "Chuva acumulada no dia (observada ou prevista)",
+        "valor_referencia": ">=30 mm/dia = atenção; >=50 mm/dia = alto; >=100 mm/dia = crítico",
+        "unidade_medida": "milímetros por dia (mm)",
+        "regiao_aplicabilidade": "Brasil (um ponto por UF — capital)",
+        "fonte_nome": "INMET — Alert-AS, critérios de aviso para chuvas intensas",
+        "fonte_url": "https://alertas2.inmet.gov.br",
+        "data_publicacao_fonte": "documentação contínua do INMET",
+        "justificativa_tecnica": (
+            "O INMET classifica avisos de chuvas intensas em três graus de "
+            "severidade (perigo potencial, perigo e grande perigo) pelo "
+            "acumulado diário — as três faixas do projeto seguem essa escala."
+        ),
+        "limitacoes_conhecidas": (
+            "O INMET também usa acumulado por hora, que não é avaliado aqui "
+            "(dado diário). Um único ponto por estado não representa chuvas "
+            "localizadas. Previsões têm incerteza crescente com o horizonte."
+        ),
+        "metodo_classificacao": "Comparação direta do acumulado diário com as três faixas.",
+        "experimental": True,
+    },
+    {
+        "codigo": "clima_rajada_vento",
+        "versao": "1.0.0",
+        "categoria_ambiental": "clima",
+        "nome_indicador": "Rajada máxima de vento no dia (observada ou prevista)",
+        "valor_referencia": ">=40 km/h = atenção; >=60 km/h = alto; >=100 km/h = crítico",
+        "unidade_medida": "km/h",
+        "regiao_aplicabilidade": "Brasil (um ponto por UF — capital)",
+        "fonte_nome": "INMET — Alert-AS, critérios de aviso para ventos costeiros e vendavais",
+        "fonte_url": "https://alertas2.inmet.gov.br",
+        "data_publicacao_fonte": "documentação contínua do INMET",
+        "justificativa_tecnica": (
+            "Faixas de velocidade do vento usadas pelo INMET nos avisos de "
+            "vendaval (perigo potencial, perigo e grande perigo)."
+        ),
+        "limitacoes_conhecidas": (
+            "Rajadas de modelo numérico em grade, sem medição de estação; "
+            "fenômenos convectivos locais podem não ser capturados."
+        ),
+        "metodo_classificacao": "Comparação direta da rajada máxima diária com as três faixas.",
+        "experimental": True,
+    },
+    {
+        "codigo": "clima_onda_calor",
+        "versao": "1.0.0",
+        "categoria_ambiental": "clima",
+        "nome_indicador": "Dias consecutivos com temperatura máxima 5 °C acima da média recente",
+        "valor_referencia": "2 dias = atenção; 3 a 5 dias = alto; mais de 5 dias = crítico",
+        "unidade_medida": "dias consecutivos",
+        "regiao_aplicabilidade": "Brasil (um ponto por UF — capital)",
+        "fonte_nome": "INMET — Alert-AS, critérios de aviso de onda de calor",
+        "fonte_url": "https://alertas2.inmet.gov.br",
+        "data_publicacao_fonte": "documentação contínua do INMET",
+        "justificativa_tecnica": (
+            "O INMET define onda de calor como temperatura 5 °C acima da média "
+            "por um número de dias consecutivos, com a severidade crescendo "
+            "com a duração."
+        ),
+        "limitacoes_conhecidas": (
+            "A média usada é a dos últimos 30 dias observados no ponto, e não a "
+            "normal climatológica mensal usada pelo INMET — em transições de "
+            "estação o critério pode ficar mais ou menos sensível."
+        ),
+        "metodo_classificacao": "Maior sequência de dias (5 observados recentes + 3 previstos) acima do limiar.",
+        "experimental": True,
+    },
+    {
+        "codigo": "clima_declinio_temperatura",
+        "versao": "1.0.0",
+        "categoria_ambiental": "clima",
+        "nome_indicador": "Dias com temperatura mínima 5 °C abaixo da média recente",
+        "valor_referencia": "1 dia = atenção; 2 ou mais dias consecutivos = alto",
+        "unidade_medida": "dias consecutivos",
+        "regiao_aplicabilidade": "Brasil (um ponto por UF — capital)",
+        "fonte_nome": "INMET — Alert-AS, critérios de aviso de declínio de temperatura",
+        "fonte_url": "https://alertas2.inmet.gov.br",
+        "data_publicacao_fonte": "documentação contínua do INMET",
+        "justificativa_tecnica": (
+            "Quedas bruscas de temperatura frente ao padrão recente são objeto "
+            "de aviso do INMET pelo impacto em saúde, agricultura e pecuária."
+        ),
+        "limitacoes_conhecidas": (
+            "Mesma limitação de linha de base da regra de onda de calor (média "
+            "dos últimos 30 dias, não a normal climatológica)."
+        ),
+        "metodo_classificacao": "Maior sequência de dias (5 observados recentes + 3 previstos) abaixo do limiar.",
+        "experimental": True,
+    },
 ]

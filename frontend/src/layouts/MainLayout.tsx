@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Link, Outlet } from "react-router-dom";
 import {
   Leaf, LayoutDashboard, Flame, Droplets, TreeDeciduous, Gauge,
-  MessageCircle, FileText, Settings, Menu, X, Sun, Moon,
+  MessageCircle, FileText, Settings, Menu, X, Sun, Moon, Users, LogIn, LogOut,
 } from "lucide-react";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useAuth } from "../hooks/useAuth";
 
 const NAV_ITEMS = [
   { to: "/", label: "Sobre", icon: Leaf, end: true },
@@ -12,7 +13,7 @@ const NAV_ITEMS = [
   { to: "/queimadas", label: "Queimadas", icon: Flame },
   { to: "/hidrologia", label: "Hidrológico", icon: Droplets },
   { to: "/desmatamento", label: "Desmatamento", icon: TreeDeciduous },
-  { to: "/sensor", label: "Sensor", icon: Gauge },
+  { to: "/sensor", label: "Meus sensores", icon: Gauge },
   { to: "/chat", label: "EcoSmart AI", icon: MessageCircle },
   { to: "/relatorios", label: "Relatórios", icon: FileText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
@@ -21,6 +22,11 @@ const NAV_ITEMS = [
 export default function MainLayout() {
   const [menuAberto, setMenuAberto] = useState(false);
   const { escuro, alternar } = useDarkMode();
+  const { usuario, logout } = useAuth();
+
+  const navItems = usuario?.is_admin
+    ? [...NAV_ITEMS, { to: "/usuarios", label: "Gerenciar usuários", icon: Users }]
+    : NAV_ITEMS;
 
   return (
     <div className="flex h-screen">
@@ -53,7 +59,7 @@ export default function MainLayout() {
           </button>
         </div>
         <nav className="flex-1 py-4 px-2 space-y-1">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -79,6 +85,26 @@ export default function MainLayout() {
           {escuro ? <Sun size={18} /> : <Moon size={18} />}
           {escuro ? "Modo claro" : "Modo escuro"}
         </button>
+
+        {usuario ? (
+          <button
+            onClick={logout}
+            className="mx-2 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <LogOut size={18} />
+            Sair ({usuario.nome})
+          </button>
+        ) : (
+          <Link
+            to="/entrar"
+            onClick={() => setMenuAberto(false)}
+            className="mx-2 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <LogIn size={18} />
+            Entrar
+          </Link>
+        )}
+
         <div className="p-4 text-xs text-white/40 border-t border-white/10">
           Dados oficiais: NASA FIRMS, Open-Meteo, Global Forest Watch.
           <br />

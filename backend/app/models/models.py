@@ -78,6 +78,7 @@ class FocoCalor(Base):
                           name="uq_foco_calor_dedup"),
         Index("ix_foco_calor_data_hora", "data_hora_deteccao"),
         Index("ix_foco_calor_geo", "latitude", "longitude"),
+        Index("ix_foco_calor_estado_data", "estado", "data_hora_deteccao"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
@@ -104,6 +105,7 @@ class RegistroHidrologico(Base):
         UniqueConstraint("latitude", "longitude", "data_referencia", "tipo_dado", "modelo_origem",
                           name="uq_hidro_dedup"),
         Index("ix_hidro_data", "data_referencia"),
+        Index("ix_hidro_estado_data", "estado", "data_referencia"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
@@ -123,6 +125,36 @@ class RegistroHidrologico(Base):
     dados_brutos = Column(JSONB)
 
 
+class RegistroMeteorologico(Base):
+    """
+    Indicadores meteorológicos diários (chuva, vento, temperatura) —
+    Open-Meteo Forecast API. Diferente das demais tabelas, a linha de um
+    dia é ATUALIZADA a cada coleta (upsert), já que a previsão para uma
+    data muda até ela virar observação.
+    """
+    __tablename__ = "registros_meteorologicos"
+    __table_args__ = (
+        UniqueConstraint("latitude", "longitude", "data_referencia", name="uq_meteo_dedup"),
+        Index("ix_meteo_estado_data", "estado", "data_referencia"),
+    )
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    nome_ponto = Column(String(150))
+    estado = Column(String(2))
+    data_referencia = Column(DateTime(timezone=True), nullable=False)
+    tipo_dado = Column(String(20), nullable=False)  # observado|previsao
+    temp_max_c = Column(Float)
+    temp_min_c = Column(Float)
+    precipitacao_mm = Column(Float)
+    rajada_vento_kmh = Column(Float)
+    fonte_codigo = Column(String(50), default="open_meteo_clima")
+    geo_validation_method = Column(String(30))
+    coletado_em = Column(DateTime(timezone=True), default=utcnow)
+    dados_brutos = Column(JSONB)
+
+
 class AlertaDesmatamento(Base):
     """Alertas de perda de cobertura florestal — GFW (seção 5.3)."""
     __tablename__ = "alertas_desmatamento"
@@ -130,6 +162,7 @@ class AlertaDesmatamento(Base):
         UniqueConstraint("latitude", "longitude", "data_alerta", "dataset",
                           name="uq_desmatamento_dedup"),
         Index("ix_desmatamento_data", "data_alerta"),
+        Index("ix_desmatamento_estado_data", "estado", "data_alerta"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
@@ -150,20 +183,29 @@ class AlertaDesmatamento(Base):
 
 class SensorConfig(Base):
     """
-    Configuração do sensor físico de nível de água (ESP32 + ultrassônico).
-    Linha única — o projeto suporta um dispositivo fixo por instalação.
+    Sensor físico de nível de água (ESP32 + ultrassônico) cadastrado por um
+    usuário. Cada conta pode ter vários sensores; o dispositivo se
+    identifica pelo `device_token` (único) ao enviar leituras.
     """
     __tablename__ = "sensor_config"
 
     id = Column(Integer, primary_key=True)
+    # Dono do sensor (quem cadastrou). Nullable só para o sensor legado,
+    # criado antes de existir conta — ver `_promover_admin_inicial` (main.py).
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True, index=True)
     nome = Column(String(200), nullable=False)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     altura_instalacao_cm = Column(Float, nullable=False)
     limiar_alerta_cm = Column(Float)
-    device_token = Column(String(64), nullable=False)
+    device_token = Column(String(64), nullable=False, unique=True)
     criado_em = Column(DateTime(timezone=True), default=utcnow)
     atualizado_em = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    usuario = relationship("Usuario", back_populates="sensores")
+    leituras = relationship(
+        "LeituraNivelAgua", back_populates="sensor", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class LeituraNivelAgua(Base):
@@ -171,9 +213,11 @@ class LeituraNivelAgua(Base):
     __tablename__ = "leituras_nivel_agua"
     __table_args__ = (
         Index("ix_leitura_nivel_agua_data", "data_leitura"),
+        Index("ix_leitura_nivel_agua_sensor_data", "sensor_id", "data_leitura"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
+    sensor_id = Column(Integer, ForeignKey("sensor_config.id", ondelete="CASCADE"), nullable=True)
     distancia_cm = Column(Float, nullable=False)
     nivel_agua_cm = Column(Float, nullable=False)
     data_leitura = Column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -181,6 +225,8 @@ class LeituraNivelAgua(Base):
     geo_validation_method = Column(String(30))
     coletado_em = Column(DateTime(timezone=True), default=utcnow)
     dados_brutos = Column(JSONB)
+
+    sensor = relationship("SensorConfig", back_populates="leituras")
 
 
 class RegraRisco(Base):
@@ -223,7 +269,9 @@ class ClassificacaoRisco(Base):
     id = Column(String(36), primary_key=True, default=gen_uuid)
     categoria_ambiental = Column(String(30), nullable=False)
     regra_id = Column(Integer, ForeignKey("regras_risco.id"))
-    nivel = Column(SAEnum(RiskLevel), nullable=False)
+    # values_callable: grava o .value do enum ("alto") em vez do .name
+    # ("ALTO") — o tipo risklevel no Postgres só aceita os valores minúsculos.
+    nivel = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
     estado = Column(String(2))
     periodo_inicio = Column(DateTime(timezone=True))
     periodo_fim = Column(DateTime(timezone=True))
@@ -280,6 +328,23 @@ class PontoMonitoramentoHidrologico(Base):
     criado_em = Column(DateTime(timezone=True), default=utcnow)
 
 
+class PontoMonitoramentoClima(Base):
+    """
+    Pontos consultados na Open-Meteo Forecast API (uma capital por UF) —
+    mantidos no banco pelo mesmo motivo de `PontoMonitoramentoHidrologico`.
+    """
+    __tablename__ = "pontos_monitoramento_clima"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    nome = Column(String(150), nullable=False, unique=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    estado = Column(String(2), nullable=False)
+    fonte = Column(String(300))
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
 class ExecucaoBot(Base):
     """Histórico de execuções dos bots especializados (seção 12)."""
     __tablename__ = "execucoes_bot"
@@ -328,3 +393,68 @@ class RelatorioGerado(Base):
     estado_filtro = Column(String(2))
     conteudo_json = Column(JSONB)
     criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+
+class Usuario(Base):
+    """
+    Conta de usuário (seção de alertas por responsabilidade regional).
+    Cadastro é aberto (qualquer um pode criar conta) — o dashboard
+    continua acessível sem login; uma conta só importa para quem for
+    designado responsável por um estado (ou quiser virar admin).
+    """
+    __tablename__ = "usuarios"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    nome = Column(String(200), nullable=False)
+    email = Column(String(300), nullable=False, unique=True, index=True)
+    senha_hash = Column(String(300), nullable=False)
+    is_admin = Column(Boolean, default=False, nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    responsabilidades = relationship(
+        "ResponsabilidadeEstado", back_populates="usuario", cascade="all, delete-orphan"
+    )
+    sensores = relationship("SensorConfig", back_populates="usuario")
+
+
+class ResponsabilidadeEstado(Base):
+    """
+    Define que um usuário é responsável por um estado (opcionalmente só
+    por uma categoria ambiental específica) — usado para decidir quem
+    recebe e-mail de alerta quando o risco naquele estado fica alto.
+    """
+    __tablename__ = "responsabilidades_estado"
+    __table_args__ = (
+        UniqueConstraint("usuario_id", "estado", "categoria_ambiental",
+                          name="uq_responsabilidade_usuario_estado_categoria"),
+    )
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    estado = Column(String(2), nullable=False)
+    # None = todas as categorias (queimada/hidrologia/desmatamento)
+    categoria_ambiental = Column(String(30), nullable=True)
+    criado_em = Column(DateTime(timezone=True), default=utcnow)
+
+    usuario = relationship("Usuario", back_populates="responsabilidades")
+
+
+class AlertaEnviado(Base):
+    """
+    Registro de um alerta de risco já enviado por e-mail — existe só para
+    deduplicação (não reenviar o mesmo alerta a cada ciclo do job
+    enquanto o risco permanecer alto).
+    """
+    __tablename__ = "alertas_enviados"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    estado = Column(String(2), nullable=False)
+    categoria_ambiental = Column(String(30), nullable=False)
+    nivel_risco = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    resumo = Column(Text)
+    # Preenchido nos alertas de sensor: o cooldown é por sensor, para dois
+    # sensores no mesmo estado não bloquearem o alerta um do outro.
+    sensor_id = Column(Integer, nullable=True)
+    enviado_em = Column(DateTime(timezone=True), default=utcnow)

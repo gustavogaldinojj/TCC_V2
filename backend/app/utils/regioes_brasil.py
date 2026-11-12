@@ -19,7 +19,16 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.utils.estados_brasil import ESTADOS_BBOX_CACHE
+
 REGIOES_BBOX_CACHE: dict[str, dict] = {}
+
+
+def _resolver_bbox(regiao: str) -> dict | None:
+    """`regiao` pode ser um código de macrorregião ("norte") ou uma sigla
+    de UF ("SP") — usado tanto pelo seletor de região do dashboard quanto
+    pela avaliação de risco por estado dos alertas."""
+    return REGIOES_BBOX_CACHE.get(regiao.lower()) or ESTADOS_BBOX_CACHE.get(regiao.upper())
 
 
 def carregar_cache(db: Session) -> None:
@@ -42,7 +51,7 @@ def filtrar_por_regiao(query, model, regiao: str | None):
     """
     if not regiao:
         return query
-    bbox = REGIOES_BBOX_CACHE.get(regiao.lower())
+    bbox = _resolver_bbox(regiao)
     if not bbox:
         return query
     return query.filter(
@@ -57,7 +66,7 @@ def ponto_na_regiao(lat: float, lon: float, regiao: str | None) -> bool:
     """Mesma lógica de filtrar_por_regiao, para um ponto único (não uma query)."""
     if not regiao:
         return True
-    bbox = REGIOES_BBOX_CACHE.get(regiao.lower())
+    bbox = _resolver_bbox(regiao)
     if not bbox:
         return True
     return bbox["min_lat"] <= lat <= bbox["max_lat"] and bbox["min_lon"] <= lon <= bbox["max_lon"]

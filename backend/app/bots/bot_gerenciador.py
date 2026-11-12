@@ -15,6 +15,7 @@ from app.ai.gemini_client import gerar_resposta_chat, GeminiIndisponivelError
 from app.bots.bot_queimadas import BotQueimadas
 from app.bots.bot_hidrologico import BotHidrologico
 from app.bots.bot_desmatamento import BotDesmatamento
+from app.bots.correlacao import calcular_correlacao_queimada_desmatamento
 from app.models.models import FocoCalor, RegistroHidrologico, AlertaDesmatamento
 
 logger = logging.getLogger(__name__)
@@ -83,14 +84,40 @@ def montar_contexto(db: Session, categorias: list[str]) -> tuple[str, dict]:
             "periodo": resultado.periodo_analisado,
         }
 
+    # Pergunta cruza as duas categorias: calcula uma correlação espacial/
+    # temporal real entre elas, em vez de só concatenar dois resumos
+    # independentes (bot_analitico.py deliberadamente não faz esse cruzamento).
+    if "queimada" in categorias and "desmatamento" in categorias:
+        fim = agora
+        inicio = agora - timedelta(days=30)
+        correlacao = calcular_correlacao_queimada_desmatamento(db, inicio, fim)
+        partes.append(
+            f"CORRELAÇÃO ESPAÇO-TEMPORAL (queimadas × desmatamento, últimos 30 dias, "
+            f"raio {correlacao['raio_km']:.0f}km, janela {correlacao['janela_dias']} dias):\n"
+            f"{correlacao['resumo']}"
+        )
+
     contexto = "\n\n".join(partes) if partes else "Nenhum dado disponível no momento."
     return contexto, fontes_utilizadas
+
+
+def _formatar_historico(historico: list | None) -> str:
+    """Monta um bloco de texto com as últimas mensagens da conversa, para o
+    bot responder perguntas de acompanhamento com memória do que já foi
+    perguntado (ex.: "e no Pará?" depois de uma pergunta sobre queimadas)."""
+    if not historico:
+        return ""
+    linhas = [
+        f"{'Usuário' if m.autor == 'user' else 'Assistente'}: {m.conteudo}"
+        for m in historico
+    ]
+    return "HISTÓRICO RECENTE DESTA CONVERSA:\n" + "\n".join(linhas) + "\n\n"
 
 
 class BotGerenciador:
     nome_bot = "bot_gerenciador"
 
-    def responder(self, db: Session, pergunta: str) -> dict:
+    def responder(self, db: Session, pergunta: str, historico: list | None = None) -> dict:
         categorias = _identificar_categorias(pergunta)
         contexto, fontes_utilizadas = montar_contexto(db, categorias)
 
@@ -105,8 +132,9 @@ class BotGerenciador:
                 "aviso": "Sem dados disponíveis no banco para as categorias identificadas.",
             }
 
+        historico_texto = _formatar_historico(historico)
         try:
-            resposta = gerar_resposta_chat(pergunta, contexto)
+            resposta = gerar_resposta_chat(pergunta, contexto, historico_texto=historico_texto)
             return {"resposta": resposta, "fontes_utilizadas": fontes_utilizadas, "aviso": None}
         except GeminiIndisponivelError as exc:
             logger.warning("Gemini indisponível: %s", exc)

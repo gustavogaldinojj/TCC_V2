@@ -38,6 +38,7 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Dashboard Ambiental</h1>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Filtrar por região"
             value={regiao}
             onChange={(e) => setRegiao(e.target.value)}
             className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
@@ -47,6 +48,7 @@ export default function DashboardPage() {
             ))}
           </select>
           <select
+            aria-label="Filtrar por período"
             value={dias}
             onChange={(e) => setDias(Number(e.target.value))}
             className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
@@ -92,11 +94,15 @@ export default function DashboardPage() {
               subtitle={`Fonte: Global Forest Watch`}
             />
             <IndicatorCard
-              title="Nível de água atual"
-              value={dados.nivel_agua_atual_cm !== null ? `${dados.nivel_agua_atual_cm.toFixed(1)} cm` : "sem leituras"}
+              title="Sensores de nível de água"
+              value={dados.total_sensores}
               icon={Gauge}
               colorClass="text-cyan-600"
-              subtitle={`Fonte: Sensor ESP32`}
+              subtitle={
+                dados.total_sensores === 0
+                  ? "Nenhum sensor cadastrado na região"
+                  : `${dados.sensores_em_alerta} em alerta · Fonte: ESP32 dos usuários`
+              }
             />
           </div>
 

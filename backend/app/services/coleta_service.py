@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 from app.integrations.nasa_firms import NasaFirmsIntegration
 from app.integrations.open_meteo_flood import OpenMeteoFloodIntegration
 from app.integrations.global_forest_watch import GlobalForestWatchIntegration
-from app.repositories.coleta_repository import bulk_upsert_ignore_duplicates
+from app.integrations.open_meteo_clima import OpenMeteoClimaIntegration
+from app.repositories.coleta_repository import bulk_upsert_ignore_duplicates, bulk_upsert_update
 from app.models.models import (
-    FocoCalor, RegistroHidrologico, AlertaDesmatamento,
+    FocoCalor, RegistroHidrologico, AlertaDesmatamento, RegistroMeteorologico,
     DataSource, ColetaExecucao,
 )
 
@@ -26,6 +27,18 @@ INTEGRATIONS = {
     "nasa_firms": (NasaFirmsIntegration(), FocoCalor),
     "open_meteo_flood": (OpenMeteoFloodIntegration(), RegistroHidrologico),
     "global_forest_watch": (GlobalForestWatchIntegration(), AlertaDesmatamento),
+    "open_meteo_clima": (OpenMeteoClimaIntegration(), RegistroMeteorologico),
+}
+
+# Fontes com dados de previsão: em conflito, a linha existente é
+# atualizada (constraint, campos) em vez de ignorada — senão a previsão
+# de uma data ficaria congelada no valor da primeira coleta.
+UPSERT_ATUALIZANDO = {
+    "open_meteo_flood": ("uq_hidro_dedup", ["vazao_m3s", "dados_brutos"]),
+    "open_meteo_clima": (
+        "uq_meteo_dedup",
+        ["tipo_dado", "temp_max_c", "temp_min_c", "precipitacao_mm", "rajada_vento_kmh", "dados_brutos"],
+    ),
 }
 
 
@@ -62,7 +75,11 @@ async def executar_coleta(db: Session, fonte_codigo: str, manual: bool = False) 
             fonte.status = "erro" if integration.is_configured() else "nao_configurada"
             logger.warning("Coleta falhou para %s: %s", fonte_codigo, resultado.erro)
         else:
-            novos, duplicados = bulk_upsert_ignore_duplicates(db, model, resultado.registros)
+            if fonte_codigo in UPSERT_ATUALIZANDO:
+                constraint, campos = UPSERT_ATUALIZANDO[fonte_codigo]
+                novos, duplicados = bulk_upsert_update(db, model, resultado.registros, constraint, campos)
+            else:
+                novos, duplicados = bulk_upsert_ignore_duplicates(db, model, resultado.registros)
             execucao.sucesso = True
             execucao.registros_coletados = len(resultado.registros)
             execucao.registros_novos = novos

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.config import settings
+from app.schemas.schemas import ColetaManualOut
 from app.services.coleta_service import executar_coleta, INTEGRATIONS
 
 router = APIRouter()
@@ -13,7 +14,7 @@ def verificar_token_admin(x_admin_token: str = Header(...)):
         raise HTTPException(status_code=403, detail="Token administrativo inválido.")
 
 
-@router.post("/admin/coletas/{fonte}")
+@router.post("/admin/coletas/{fonte}", response_model=ColetaManualOut)
 async def disparar_coleta_manual(
     fonte: str,
     db: Session = Depends(get_db),

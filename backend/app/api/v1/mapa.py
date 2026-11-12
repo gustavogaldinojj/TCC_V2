@@ -5,13 +5,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.models import FocoCalor, RegistroHidrologico, AlertaDesmatamento, LeituraNivelAgua, SensorConfig
+from app.models.models import FocoCalor, RegistroHidrologico, AlertaDesmatamento, SensorConfig
+from app.schemas.schemas import MapaOcorrenciasOut
+from app.services.sensor_service import resumo_sensor, ultimas_leituras
 from app.utils.regioes_brasil import filtrar_por_regiao, ponto_na_regiao
 
 router = APIRouter()
 
 
-@router.get("/mapa/ocorrencias")
+@router.get("/mapa/ocorrencias", response_model=MapaOcorrenciasOut)
 def ocorrencias_mapa(
     categorias: str = Query(
         "queimada,hidrologia,desmatamento,sensor_nivel_agua",
@@ -77,24 +79,23 @@ def ocorrencias_mapa(
         ]
 
     if "sensor_nivel_agua" in cats:
-        config = db.query(SensorConfig).first()
-        if config and ponto_na_regiao(config.latitude, config.longitude, regiao):
-            ultima = (
-                db.query(LeituraNivelAgua)
-                .filter(LeituraNivelAgua.data_leitura >= inicio)
-                .order_by(LeituraNivelAgua.data_leitura.desc())
-                .first()
-            )
-            if ultima:
-                status = (
-                    "alerta"
-                    if config.limiar_alerta_cm and ultima.nivel_agua_cm >= config.limiar_alerta_cm
-                    else "normal"
-                )
-                resultado["sensor_nivel_agua"] = [{
-                    "id": config.id, "lat": config.latitude, "lon": config.longitude,
-                    "data": ultima.data_leitura.isoformat(), "nivel_agua_cm": ultima.nivel_agua_cm,
-                    "nome": config.nome, "status": status, "fonte": "sensor_nivel_agua",
-                }]
+        # Todos os sensores (de todos os usuários) da região — o mapa é
+        # público, mas só com o resumo (sem token nem dono).
+        sensores = [
+            s for s in db.query(SensorConfig).all()
+            if ponto_na_regiao(s.latitude, s.longitude, regiao)
+        ]
+        ultimas = ultimas_leituras(db, [s.id for s in sensores])
+        for sensor in sensores:
+            resumo = resumo_sensor(sensor, ultimas.get(sensor.id))
+            if estado and resumo["estado"] != estado.upper():
+                continue
+            ultima = resumo["ultima_leitura"]
+            resultado["sensor_nivel_agua"].append({
+                "id": sensor.id, "lat": sensor.latitude, "lon": sensor.longitude,
+                "data": (ultima["data_leitura"] if ultima else sensor.criado_em or agora).isoformat(),
+                "nivel_agua_cm": ultima["nivel_agua_cm"] if ultima else None,
+                "nome": sensor.nome, "status": resumo["status"], "fonte": "sensor_nivel_agua",
+            })
 
     return resultado
