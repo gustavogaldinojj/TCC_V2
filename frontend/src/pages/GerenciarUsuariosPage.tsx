@@ -16,6 +16,7 @@ const CATEGORIAS = [
   { valor: "queimada", label: "Queimadas" },
   { valor: "hidrologia", label: "Hidrologia" },
   { valor: "desmatamento", label: "Desmatamento" },
+  { valor: "clima", label: "Clima (chuva, vento, temperatura)" },
 ];
 
 interface LinhaResponsabilidade {

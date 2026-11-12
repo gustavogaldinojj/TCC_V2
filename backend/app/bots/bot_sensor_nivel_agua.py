@@ -11,15 +11,15 @@ from app.models.models import LeituraNivelAgua, SensorConfig
 class BotSensorNivelAgua(BaseBot):
     nome_bot = "bot_sensor_nivel_agua"
 
-    def analisar(self, db: Session, janela_dias: int = 30) -> AnaliseBotResultado:
+    def analisar(self, db: Session, sensor_id: int, janela_dias: int = 30) -> AnaliseBotResultado:
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(days=janela_dias)
 
-        config = db.query(SensorConfig).first()
+        config = db.get(SensorConfig, sensor_id)
         if config is None:
             return AnaliseBotResultado(
                 sucesso=True,
-                resumo="Sensor de nível de água ainda não foi cadastrado.",
+                resumo="Sensor de nível de água não encontrado.",
                 periodo_analisado=f"{inicio.isoformat()} a {agora.isoformat()}",
                 fonte_dados="sensor_nivel_agua",
                 detalhes={},
@@ -28,6 +28,7 @@ class BotSensorNivelAgua(BaseBot):
 
         leituras = (
             db.query(LeituraNivelAgua)
+            .filter(LeituraNivelAgua.sensor_id == sensor_id)
             .filter(LeituraNivelAgua.data_leitura >= inicio)
             .order_by(LeituraNivelAgua.data_leitura.asc())
             .all()

@@ -2,10 +2,12 @@
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.bots.base_bot import (
-    BaseBot, AnaliseBotResultado, classificar_por_limiar, serie_diaria_de_query, variacao_pct,
+    BaseBot, AnaliseBotResultado, classificar_por_limiar, variacao_pct,
+    series_concentracao_por_estado, MAX_ESTADOS_GRAFICO,
 )
 from app.bots.clustering import clusterizar_com_amostra
 from app.models.models import FocoCalor, RiskLevel
@@ -29,17 +31,54 @@ JANELA_SERIE_DIAS = 30
 class BotQueimadas(BaseBot):
     nome_bot = "bot_queimadas"
 
-    def _query_base(self, db: Session, inicio, fim, regiao: str | None):
+    def _query_base(self, db: Session, inicio, fim, regiao: str | None, *colunas):
         # Seleciona só as colunas realmente usadas (lat/lon/estado) — evita
         # hidratar o objeto ORM inteiro (incluindo o JSONB de payload bruto)
         # por linha; gargalo real quando o volume cresce, não a clusterização.
+        colunas = colunas or (FocoCalor.latitude, FocoCalor.longitude, FocoCalor.estado)
         q = (
-            db.query(FocoCalor.latitude, FocoCalor.longitude, FocoCalor.estado)
+            db.query(*colunas)
             .filter(FocoCalor.data_hora_deteccao >= inicio)
             .filter(FocoCalor.data_hora_deteccao < fim)
             .filter(FocoCalor.confianca.notin_(["l", "low", "0", "low_confidence"]))
         )
         return filtrar_por_regiao(q, FocoCalor, regiao)
+
+    def _series_grafico(self, db: Session, agora, regiao: str | None, focos: list) -> list[dict]:
+        """Maior concentração de focos por dia, nos estados com mais focos
+        dos últimos JANELA_SERIE_DIAS dias — a mesma métrica e limiares da
+        classificação de risco, para o gráfico do frontend."""
+        inicio_serie = agora - timedelta(days=JANELA_SERIE_DIAS)
+        top = [
+            estado for estado, _ in
+            self._query_base(db, inicio_serie, agora, regiao, FocoCalor.estado, func.count())
+            .filter(FocoCalor.estado.isnot(None))
+            .group_by(FocoCalor.estado)
+            .order_by(func.count().desc())
+            .limit(MAX_ESTADOS_GRAFICO)
+            .all()
+        ]
+        if not top:
+            return []
+        linhas = (
+            self._query_base(
+                db, inicio_serie, agora, regiao,
+                FocoCalor.data_hora_deteccao, FocoCalor.latitude, FocoCalor.longitude, FocoCalor.estado,
+            )
+            .filter(FocoCalor.estado.in_(top))
+            .all()
+        )
+        # Valor "atual" de cada estado = mesma janela de 24h usada na classificação.
+        valores_atuais = {}
+        for estado in top:
+            pts = [(f.latitude, f.longitude) for f in focos if f.estado == estado]
+            tamanhos, _ = clusterizar_com_amostra(pts, raio_km=RAIO_CLUSTER_KM)
+            valores_atuais[estado] = max(tamanhos, default=0)
+        return series_concentracao_por_estado(
+            linhas, inicio_serie.date(), agora.date(), RAIO_CLUSTER_KM,
+            LIMIAR_ATENCAO_CLUSTER, LIMIAR_ALTO_CLUSTER, acumulado=False,
+            valores_atuais=valores_atuais,
+        )
 
     def analisar(self, db: Session, janela_horas: int = 24, regiao: str | None = None) -> AnaliseBotResultado:
         agora = datetime.now(timezone.utc)
@@ -64,11 +103,13 @@ class BotQueimadas(BaseBot):
                 f"{JANELA_COMPARACAO_DIAS} dias anteriores ({media_historica_diaria:.1f} focos/dia)."
             )
 
-        # Série diária (janela fixa de 30 dias) para o gráfico de tendência.
-        inicio_serie = agora - timedelta(days=JANELA_SERIE_DIAS)
-        serie_diaria = serie_diaria_de_query(
-            self._query_base(db, inicio_serie, agora, regiao), FocoCalor.data_hora_deteccao
-        )
+        series_concentracao = self._series_grafico(db, agora, regiao, focos)
+        grafico = {
+            "series_concentracao": series_concentracao,
+            "limiar_atencao": LIMIAR_ATENCAO_CLUSTER,
+            "limiar_alto": LIMIAR_ALTO_CLUSTER,
+            "raio_km": RAIO_CLUSTER_KM,
+        }
 
         if not focos:
             return AnaliseBotResultado(
@@ -82,7 +123,7 @@ class BotQueimadas(BaseBot):
                 fonte_dados="nasa_firms",
                 detalhes={
                     "total_focos": 0,
-                    "serie_diaria": serie_diaria,
+                    **grafico,
                     "media_historica_diaria": round(media_historica_diaria, 1),
                     "variacao_pct_vs_historico": var_pct,
                 },
@@ -129,7 +170,7 @@ class BotQueimadas(BaseBot):
                 "total_focos": len(focos),
                 "por_estado": por_estado,
                 "estado_mais_afetado": estado_top,
-                "serie_diaria": serie_diaria,
+                **grafico,
                 "media_historica_diaria": round(media_historica_diaria, 1),
                 "variacao_pct_vs_historico": var_pct,
                 "maior_cluster_espacial": maior_cluster,

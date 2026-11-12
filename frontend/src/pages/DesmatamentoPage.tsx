@@ -3,7 +3,8 @@ import { TreeDeciduous, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
-import GraficoTendencia from "../components/GraficoTendencia";
+import GraficoRisco from "../components/GraficoRisco";
+import { seriesDeConcentracao } from "../components/seriesRisco";
 import { AnaliseBotResponse, getDesmatamentoEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -49,10 +50,22 @@ export default function DesmatamentoPage() {
       )}
 
       {analise && (
-        <GraficoTendencia
-          titulo="Alertas de desmatamento por dia (últimos 30 dias)"
-          dados={analise.detalhes.serie_diaria ?? []}
-          corLinha="#16a34a"
+        <GraficoRisco
+          titulo="Risco de desmatamento: concentração de alertas acumulada em 30 dias"
+          descricao={`Maior número de alertas a até 1 km uns dos outros desde o início da janela de 30 dias, nos estados com mais alertas. A linha só sobe: mostra quando uma frente de desmatamento se formou. Acima de 3 = atenção, acima de 10 = risco alto.`}
+          series={seriesDeConcentracao(analise.detalhes.series_concentracao ?? [], {
+            unidade: "alertas",
+            rotuloAtual: "Concentração em 30 dias",
+            rotuloTotal: "Total de alertas (30 dias)",
+            limiarAtencao: analise.detalhes.limiar_atencao ?? 3,
+            acumulado: true,
+          })}
+          limiares={[
+            { valor: analise.detalhes.limiar_atencao ?? 3, rotulo: `Atenção (${analise.detalhes.limiar_atencao ?? 3})`, nivel: "atencao" },
+            { valor: analise.detalhes.limiar_alto ?? 10, rotulo: `Alto (${analise.detalhes.limiar_alto ?? 10})`, nivel: "alto" },
+          ]}
+          formatarValor={(v) => `${v}`}
+          semDados="Nenhum alerta de desmatamento nos últimos 30 dias."
         />
       )}
 

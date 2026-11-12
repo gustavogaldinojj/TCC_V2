@@ -25,6 +25,27 @@
   substituídos por estações oficiais da ANA (Agência Nacional de Águas)
   antes de qualquer uso além de demonstração de TCC.
 - Implementação: `backend/app/integrations/open_meteo_flood.py`
+- Persistência: em conflito (mesmo ponto/data/tipo), a vazão é
+  **atualizada** (`ON CONFLICT DO UPDATE`), para a previsão de um dia não
+  ficar congelada no valor da primeira coleta.
+
+## 2.1 Open-Meteo Forecast API (Clima)
+
+- Documentação: https://open-meteo.com/en/docs
+- Autenticação: não exigida no uso não comercial.
+- Endpoint usado: `GET https://api.open-meteo.com/v1/forecast` com
+  `daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max`,
+  `past_days=30`, `forecast_days=7`, `timezone=America/Sao_Paulo`. Várias
+  coordenadas vão na mesma requisição (lotes de 10).
+- Pontos: uma capital por UF (tabela `pontos_monitoramento_clima`, seed em
+  `pontos_clima_seed.py`).
+- Os 30 dias passados formam a linha de base de temperatura do ponto; os 7
+  dias futuros permitem alertar **antes** do evento. Registros de previsão
+  são atualizados a cada coleta (upsert) e passam a `observado` quando a
+  data fica no passado.
+- Intervalo de coleta: `COLETA_INTERVALO_CLIMA_MIN` (padrão 180 min).
+- Implementação: `backend/app/integrations/open_meteo_clima.py`,
+  bot `backend/app/bots/bot_clima.py`.
 
 ## 3. Global Forest Watch (Desmatamento)
 
@@ -61,14 +82,58 @@
 - Ao contrário das três fontes acima (o backend busca os dados por
   scheduler), o sensor de nível de água é o próprio dispositivo que envia
   leituras: `POST /api/v1/sensores/nivel-agua`, autenticado por um token
-  de dispositivo (`X-Device-Token`) gerado no cadastro do sensor
-  (`PUT /api/v1/sensores/config`, protegido por `X-Admin-Token`).
+  de dispositivo (`X-Device-Token`) gerado no cadastro do sensor.
+- **Cadastro por conta de usuário (sem token administrativo):** qualquer
+  pessoa logada cadastra os próprios sensores na aba **Meus sensores**
+  (vários por conta). O token do dispositivo fica visível ali a qualquer
+  momento, com botão de copiar e opção de gerar um novo.
+
+  | Rota | Acesso | Uso |
+  |---|---|---|
+  | `GET /api/v1/sensores` | público | resumo de todos os sensores (mapa) — sem token nem dono |
+  | `GET /api/v1/sensores/meus` | logado | sensores da conta (admin vê todos), com o token |
+  | `POST /api/v1/sensores` | logado | cadastra um sensor |
+  | `PUT` / `DELETE /api/v1/sensores/{id}` | dono ou admin | edita / exclui (com as leituras) |
+  | `POST /api/v1/sensores/{id}/novo-token` | dono ou admin | troca o token do dispositivo |
+  | `GET /api/v1/sensores/{id}/leituras` e `/estatisticas` | dono ou admin | dados do gráfico |
+  | `POST /api/v1/sensores/nivel-agua` | dispositivo (`X-Device-Token`) | envio de leitura pelo ESP32 |
+- Alerta: leitura acima do limiar do sensor dispara e-mail imediato para o
+  **dono** e para os **responsáveis pelo estado** (hidrologia ou todas);
+  cooldown de `ALERTA_COOLDOWN_HORAS` por sensor.
 - O ESP32 envia a distância medida pelo sensor ultrassônico
   (`distancia_cm`); o backend calcula o nível de água a partir da altura
   de instalação cadastrada (`nivel_agua_cm = altura_instalacao_cm -
   distancia_cm`) — o cálculo físico não fica no firmware.
 - Implementação: `backend/app/api/v1/sensores.py`,
   `backend/app/models/models.py` (`SensorConfig`, `LeituraNivelAgua`).
+- Quando uma leitura fica acima de `limiar_alerta_cm`, um e-mail de alerta
+  sai na hora, em background (ver seção 3.2).
+
+## 3.2 E-mail de alertas (SMTP ou Resend)
+
+- Provedor escolhido por `EMAIL_PROVEDOR` (`auto` | `smtp` | `resend`).
+  No modo `auto`, usa SMTP se `SMTP_HOST` estiver definido, senão Resend.
+- **SMTP** (`smtplib` da biblioteca padrão): `SMTP_HOST`, `SMTP_PORT`
+  (587 = STARTTLS, 465 = SSL), `SMTP_USUARIO`, `SMTP_SENHA`. Com Gmail, use
+  uma senha de app. Envia para qualquer destinatário.
+- **Resend** (API HTTP): `RESEND_API_KEY`. Sem domínio verificado, só
+  entrega para o e-mail dono da conta.
+- Quem recebe: usuários com responsabilidade pelo estado (aba Gerenciar
+  Usuários), por categoria ou "todas". Para o sensor, se ninguém for
+  responsável pelo estado dele, os admins recebem.
+- Quando: o job `avaliacao_alertas_estado` (a cada
+  `COLETA_INTERVALO_ALERTAS_MIN`) roda os bots de queimada, hidrologia
+  (com previsão de cheia), desmatamento e clima por estado e envia quando
+  o nível é ALTO ou CRÍTICO. O sensor alerta imediatamente ao receber a
+  leitura.
+- Deduplicação: não reenvia o mesmo (usuário, estado, categoria) dentro de
+  `ALERTA_COOLDOWN_HORAS`, **exceto** se o nível piorou.
+- Endpoints (conta admin, `Authorization: Bearer`):
+  `GET /api/v1/alertas/status-email`, `POST /api/v1/alertas/teste`
+  (envia um alerta de exemplo para o próprio admin) e
+  `GET /api/v1/alertas/historico` (usuário comum vê só os próprios).
+- Implementação: `backend/app/services/email_service.py`,
+  `backend/app/services/alerta_service.py`, `backend/app/api/v1/alertas.py`.
 
 ## 4. Google AI Studio / Gemini (IA conversacional)
 
