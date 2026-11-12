@@ -3,7 +3,8 @@ import { Droplets, Loader2 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
-import GraficoRiscoCheia from "../components/GraficoRiscoCheia";
+import GraficoRisco from "../components/GraficoRisco";
+import { fmtPct, seriesDeVazao } from "../components/seriesRisco";
 import { AnaliseBotResponse, getHidrologiaEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -49,7 +50,21 @@ export default function HidrologiaPage() {
         />
       )}
 
-      {analise && <GraficoRiscoCheia series={analise.detalhes.series_vazao ?? []} />}
+      {analise && (
+        <GraficoRisco
+          titulo="Risco de cheia: vazão em relação à média histórica de cada rio"
+          descricao="0% = vazão normal do próprio rio. Acima de +50% = atenção, acima de +100% = risco alto de cheia. Linha cheia = observado, tracejada = previsão."
+          series={seriesDeVazao(analise.detalhes.series_vazao ?? [])}
+          limiares={[
+            { valor: 50, rotulo: "Atenção (+50%)", nivel: "atencao" },
+            { valor: 100, rotulo: "Alto (+100%)", nivel: "alto" },
+          ]}
+          linhaBase={{ valor: 0, rotulo: "média" }}
+          yMinimo={-20}
+          formatarValor={fmtPct}
+          semDados="Ainda não há pontos com histórico suficiente (mínimo de 5 dias observados)."
+        />
+      )}
 
       {analise?.detalhes?.total_pontos_monitorados === undefined ||
       analise?.detalhes?.total_pontos_monitorados === 0 ? (

@@ -51,7 +51,9 @@
 4. O sensor ESP32 de nível de água segue um fluxo diferente (push, não
    scheduler): ele mesmo envia leituras via `POST /api/v1/sensores/nivel-agua`,
    autenticado por um token de dispositivo gerado no cadastro
-   (`SensorConfig`) — não depende do agendador periódico.
+   (`SensorConfig`) — não depende do agendador periódico. Cada usuário
+   logado cadastra os próprios sensores (vários por conta); o token
+   identifica de qual sensor é cada leitura (`leituras_nivel_agua.sensor_id`).
 5. Os bots especializados leem os dados persistidos sob demanda (endpoints
    `/estatisticas`) ou quando o chatbot precisa de contexto. Esses mesmos
    endpoints (e `/dashboard/summary`, `/mapa/ocorrencias`, e as listagens

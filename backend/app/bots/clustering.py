@@ -14,6 +14,7 @@ checadas).
 from __future__ import annotations
 
 import math
+from datetime import date
 import random
 
 # Teto de pontos efetivamente comparados entre si. Sem isso, uma região
@@ -109,3 +110,79 @@ def clusterizar_com_amostra(
         return tamanhos_clusters_por_raio(pontos, raio_km), False
     amostra = random.sample(pontos, limite_pontos)
     return tamanhos_clusters_por_raio(amostra, raio_km), True
+
+
+def _amostrar(pontos: list, limite: int) -> tuple[list, bool]:
+    if len(pontos) <= limite:
+        return pontos, False
+    return random.sample(pontos, limite), True
+
+
+def maior_cluster_por_dia(
+    pontos: list[tuple[date, float, float]],
+    raio_km: float,
+    acumulado: bool = False,
+    limite_pontos: int = LIMITE_PONTOS_CLUSTERING,
+) -> tuple[dict[date, int], bool]:
+    """
+    Maior cluster (mesmo critério de raio de `tamanhos_clusters_por_raio`)
+    para cada dia presente em `pontos` = [(dia, lat, lon), ...].
+
+    - `acumulado=False`: cada dia é clusterizado isoladamente (regra de
+      janela curta, ex.: queimadas em 24h).
+    - `acumulado=True`: o valor de um dia considera todos os pontos desde o
+      primeiro dia até ele (regra de janela longa, ex.: desmatamento em 30
+      dias). Calculado de forma incremental (União-Busca que só cresce), em
+      uma única passada — não reclusteriza a janela inteira a cada dia.
+
+    Retorna `({dia: maior_cluster}, amostrado)`.
+    """
+    pontos, amostrado = _amostrar(pontos, limite_pontos)
+    por_dia: dict[date, list[tuple[float, float]]] = {}
+    for dia, lat, lon in pontos:
+        por_dia.setdefault(dia, []).append((lat, lon))
+
+    if not acumulado:
+        return {
+            dia: max(tamanhos_clusters_por_raio(pts, raio_km), default=0)
+            for dia, pts in sorted(por_dia.items())
+        }, amostrado
+
+    tamanho_celula = max(raio_km / 111.0, 1e-6)
+    celulas: dict[tuple[int, int], list[int]] = {}
+    coords: list[tuple[float, float]] = []
+    pai: list[int] = []
+    tamanho: list[int] = []
+
+    def encontrar(x: int) -> int:
+        while pai[x] != x:
+            pai[x] = pai[pai[x]]
+            x = pai[x]
+        return x
+
+    maior = 0
+    resultado: dict[date, int] = {}
+    for dia, pts in sorted(por_dia.items()):
+        for lat, lon in pts:
+            i = len(coords)
+            coords.append((lat, lon))
+            pai.append(i)
+            tamanho.append(1)
+            cx, cy = math.floor(lat / tamanho_celula), math.floor(lon / tamanho_celula)
+            vizinhos: list[int] = []
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    vizinhos.extend(celulas.get((cx + dx, cy + dy), []))
+            if len(vizinhos) > LIMITE_VIZINHANCA:
+                vizinhos = random.sample(vizinhos, LIMITE_VIZINHANCA)
+            for j in vizinhos:
+                lat_j, lon_j = coords[j]
+                if _haversine_km(lat, lon, lat_j, lon_j) <= raio_km:
+                    ra, rb = encontrar(i), encontrar(j)
+                    if ra != rb:
+                        pai[ra] = rb
+                        tamanho[rb] += tamanho[ra]
+            celulas.setdefault((cx, cy), []).append(i)
+            maior = max(maior, tamanho[encontrar(i)])
+        resultado[dia] = maior
+    return resultado, amostrado

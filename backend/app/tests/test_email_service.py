@@ -72,3 +72,18 @@ def test_template_escapa_html_e_inclui_nivel():
     assert "Chuva <forte> prevista" in texto
     assert "&lt;forte&gt;" in html
     assert "não substitui alertas oficiais" in html
+
+
+def test_email_do_sensor_diz_que_agua_passou_do_limite():
+    from datetime import datetime, timezone
+    from app.services.email_service import montar_email_sensor
+
+    assunto, texto, html_ = montar_email_sensor(
+        nome_sensor="Caixa d'agua", nivel_cm=12.0, limiar_cm=8.0, distancia_cm=3.0,
+        tendencia="subindo", data_leitura=datetime(2026, 11, 12, 18, 30, tzinfo=timezone.utc), estado="SP",
+    )
+    assert "nível da água muito alto" in assunto
+    assert "chegando a níveis muito altos: 12.0 cm" in texto
+    assert "limite de alerta configurado de 8.0 cm" in texto
+    assert "12/11/2026 às 15:30" in texto  # horário de Brasília
+    assert "Caixa d&#x27;agua" in html_  # escapado no HTML

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import hash_senha, verificar_senha, criar_token_jwt, decodificar_token_jwt
 from app.models.models import Usuario
@@ -42,10 +43,15 @@ def registrar(payload: UsuarioRegistrarIn, db: Session = Depends(get_db)):
     if db.query(Usuario).filter_by(email=payload.email).first():
         raise HTTPException(status_code=409, detail="Já existe uma conta com esse e-mail.")
 
+    # Mesma regra de `_promover_admin_inicial` (main.py), que só roda na
+    # subida do backend: sem isso, quem se cadastra com ADMIN_EMAIL_INICIAL
+    # depois do startup só viraria admin no próximo restart.
+    admin_inicial = (settings.ADMIN_EMAIL_INICIAL or "").strip().lower()
     usuario = Usuario(
         nome=payload.nome,
         email=payload.email,
         senha_hash=hash_senha(payload.senha),
+        is_admin=bool(admin_inicial) and payload.email.strip().lower() == admin_inicial,
     )
     db.add(usuario)
     db.commit()

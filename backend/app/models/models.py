@@ -183,20 +183,29 @@ class AlertaDesmatamento(Base):
 
 class SensorConfig(Base):
     """
-    Configuração do sensor físico de nível de água (ESP32 + ultrassônico).
-    Linha única — o projeto suporta um dispositivo fixo por instalação.
+    Sensor físico de nível de água (ESP32 + ultrassônico) cadastrado por um
+    usuário. Cada conta pode ter vários sensores; o dispositivo se
+    identifica pelo `device_token` (único) ao enviar leituras.
     """
     __tablename__ = "sensor_config"
 
     id = Column(Integer, primary_key=True)
+    # Dono do sensor (quem cadastrou). Nullable só para o sensor legado,
+    # criado antes de existir conta — ver `_promover_admin_inicial` (main.py).
+    usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True, index=True)
     nome = Column(String(200), nullable=False)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     altura_instalacao_cm = Column(Float, nullable=False)
     limiar_alerta_cm = Column(Float)
-    device_token = Column(String(64), nullable=False)
+    device_token = Column(String(64), nullable=False, unique=True)
     criado_em = Column(DateTime(timezone=True), default=utcnow)
     atualizado_em = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    usuario = relationship("Usuario", back_populates="sensores")
+    leituras = relationship(
+        "LeituraNivelAgua", back_populates="sensor", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class LeituraNivelAgua(Base):
@@ -204,9 +213,11 @@ class LeituraNivelAgua(Base):
     __tablename__ = "leituras_nivel_agua"
     __table_args__ = (
         Index("ix_leitura_nivel_agua_data", "data_leitura"),
+        Index("ix_leitura_nivel_agua_sensor_data", "sensor_id", "data_leitura"),
     )
 
     id = Column(String(36), primary_key=True, default=gen_uuid)
+    sensor_id = Column(Integer, ForeignKey("sensor_config.id", ondelete="CASCADE"), nullable=True)
     distancia_cm = Column(Float, nullable=False)
     nivel_agua_cm = Column(Float, nullable=False)
     data_leitura = Column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -214,6 +225,8 @@ class LeituraNivelAgua(Base):
     geo_validation_method = Column(String(30))
     coletado_em = Column(DateTime(timezone=True), default=utcnow)
     dados_brutos = Column(JSONB)
+
+    sensor = relationship("SensorConfig", back_populates="leituras")
 
 
 class RegraRisco(Base):
@@ -402,6 +415,7 @@ class Usuario(Base):
     responsabilidades = relationship(
         "ResponsabilidadeEstado", back_populates="usuario", cascade="all, delete-orphan"
     )
+    sensores = relationship("SensorConfig", back_populates="usuario")
 
 
 class ResponsabilidadeEstado(Base):
@@ -440,4 +454,7 @@ class AlertaEnviado(Base):
     categoria_ambiental = Column(String(30), nullable=False)
     nivel_risco = Column(SAEnum(RiskLevel, values_callable=lambda e: [m.value for m in e]), nullable=False)
     resumo = Column(Text)
+    # Preenchido nos alertas de sensor: o cooldown é por sensor, para dois
+    # sensores no mesmo estado não bloquearem o alerta um do outro.
+    sensor_id = Column(Integer, nullable=True)
     enviado_em = Column(DateTime(timezone=True), default=utcnow)

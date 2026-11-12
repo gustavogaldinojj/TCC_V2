@@ -17,6 +17,8 @@ import html
 import logging
 import smtplib
 from email.message import EmailMessage
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -26,6 +28,7 @@ from app.models.models import RiskLevel
 logger = logging.getLogger(__name__)
 
 RESEND_API_URL = "https://api.resend.com/emails"
+FUSO_BR = ZoneInfo("America/Sao_Paulo")
 
 CORES_NIVEL = {
     RiskLevel.ATENCAO.value: "#ca8a04",
@@ -183,6 +186,75 @@ def montar_email_alerta(
     <p style="margin:0;font-size:12px;color:#64748b">
       Você está recebendo este e-mail porque é responsável por {e(estado)} no EcoSmart Monitor.
     </p>
+  </div>
+</div>"""
+    return assunto, corpo_texto, corpo_html
+
+
+def montar_email_sensor(
+    *,
+    nome_sensor: str,
+    nivel_cm: float,
+    limiar_cm: float,
+    distancia_cm: float,
+    tendencia: str,
+    data_leitura: datetime,
+    estado: str,
+) -> tuple[str, str, str]:
+    """E-mail específico do sensor de nível de água: diz em linguagem direta
+    que a água passou do nível configurado e quanto falta para chegar ao sensor."""
+    acima_cm = nivel_cm - limiar_cm
+    pct_limiar = (nivel_cm / limiar_cm) * 100 if limiar_cm else 0
+    quando = data_leitura.astimezone(FUSO_BR).strftime("%d/%m/%Y às %H:%M")
+    link = f"{settings.FRONTEND_URL}/sensor"
+    aviso = (
+        "Alerta automático do seu sensor EcoSmart (ESP32). O limite foi definido por você "
+        "na aba Sensor e não substitui alertas oficiais da Defesa Civil."
+    )
+
+    assunto = f"[EcoSmart Monitor] ALERTA: nível da água muito alto em '{nome_sensor}'"
+    frase = (
+        f"O nível da água em '{nome_sensor}' está chegando a níveis muito altos: "
+        f"{nivel_cm:.1f} cm, acima do limite de alerta configurado de {limiar_cm:.1f} cm "
+        f"({acima_cm:.1f} cm acima, {pct_limiar:.0f}% do limite)."
+    )
+    linhas = [
+        ("Nível atual da água", f"{nivel_cm:.1f} cm"),
+        ("Limite de alerta configurado", f"{limiar_cm:.1f} cm"),
+        ("Distância da água até o sensor", f"{distancia_cm:.1f} cm"),
+        ("Tendência recente", tendencia),
+        ("Leitura feita em", quando),
+        ("Estado", estado),
+    ]
+
+    corpo_texto = (
+        f"{frase}\n\n"
+        + "\n".join(f"{rotulo}: {valor}" for rotulo, valor in linhas)
+        + "\n\nVerifique o local o quanto antes.\n\n"
+        f"{aviso}\nAcompanhe as leituras em: {link}"
+    )
+
+    e = html.escape
+    linhas_html = "".join(
+        f'<tr><td style="padding:4px 12px 4px 0;color:#64748b">{e(rotulo)}</td>'
+        f'<td style="padding:4px 0;font-weight:bold">{e(valor)}</td></tr>'
+        for rotulo, valor in linhas
+    )
+    corpo_html = f"""\
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
+  <div style="background:#b91c1c;color:#ffffff;padding:16px 20px;border-radius:8px 8px 0 0">
+    <strong style="font-size:18px">⚠ Nível da água muito alto</strong>
+  </div>
+  <div style="border:1px solid #e2e8f0;border-top:none;padding:20px;border-radius:0 0 8px 8px">
+    <p style="margin:0 0 16px;line-height:1.5;font-size:15px">{e(frase)}</p>
+    <table style="border-collapse:collapse;font-size:14px;margin:0 0 16px">{linhas_html}</table>
+    <p style="margin:0 0 20px;font-weight:bold">Verifique o local o quanto antes.</p>
+    <p style="margin:0 0 20px">
+      <a href="{e(link)}" style="background:#15803d;color:#ffffff;padding:10px 16px;border-radius:6px;text-decoration:none">
+        Ver leituras do sensor
+      </a>
+    </p>
+    <p style="margin:0;font-size:12px;color:#64748b">{e(aviso)}</p>
   </div>
 </div>"""
     return assunto, corpo_texto, corpo_html

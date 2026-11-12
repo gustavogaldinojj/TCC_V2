@@ -89,3 +89,41 @@ def test_responsabilidade_todas_inclui_clima():
     ]
     interessados = alerta_service._interessados_por_estado_categoria(db)
     assert ("RS", "clima") in interessados
+
+
+def _db_destinatarios(responsaveis, dono_ativo=True, admins=()):
+    db = MagicMock()
+    db.get.return_value = SimpleNamespace(id="dono", ativo=dono_ativo)
+    db.query.return_value.join.return_value.filter.return_value.all.return_value = responsaveis
+    db.query.return_value.filter.return_value.all.return_value = list(admins)
+    return db
+
+
+def test_destinatarios_do_sensor_sao_dono_e_responsaveis_sem_repetir():
+    responsaveis = [
+        SimpleNamespace(usuario_id="resp", categoria_ambiental="hidrologia"),
+        SimpleNamespace(usuario_id="dono", categoria_ambiental=None),  # dono também é responsável
+        SimpleNamespace(usuario_id="fogo", categoria_ambiental="queimada"),  # outra categoria: fora
+    ]
+    ids = alerta_service._destinatarios_sensor(_db_destinatarios(responsaveis), "SP", "dono")
+    assert ids == ["dono", "resp"]
+
+
+def test_sensor_sem_dono_nem_responsavel_vai_para_admins():
+    db = _db_destinatarios([], admins=[SimpleNamespace(id="admin")])
+    assert alerta_service._destinatarios_sensor(db, "SP", None) == ["admin"]
+
+
+async def test_cooldown_do_sensor_e_por_sensor(db, enviar, monkeypatch):
+    chamadas = []
+
+    def ultimo(db_, usuario_id, estado, categoria, sensor_id=None):
+        chamadas.append(sensor_id)
+        return None
+
+    monkeypatch.setattr(alerta_service, "_ultimo_alerta_recente", ultimo)
+    await alerta_service._notificar_usuarios(
+        db, ["u1"], "SP", "sensor_nivel_agua", _resultado(), RiskLevel.ALTO, sensor_id=42,
+    )
+    assert chamadas == [42]
+    assert db.add.call_args.args[0].sensor_id == 42

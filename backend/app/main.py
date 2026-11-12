@@ -15,7 +15,7 @@ from app.api.v1 import (
 from app.tasks.scheduler import iniciar_scheduler, parar_scheduler
 from app.models.models import (
     DataSource, RegraRisco, RegiaoGeografica, FocoCalor, AlertaDesmatamento,
-    PontoMonitoramentoHidrologico, PontoMonitoramentoClima, Usuario,
+    PontoMonitoramentoHidrologico, PontoMonitoramentoClima, Usuario, SensorConfig,
 )
 from app.services.regras_risco_seed import REGRAS_SEED
 from app.services.regioes_geograficas_seed import REGIOES_GEOGRAFICAS_SEED
@@ -98,6 +98,15 @@ def _promover_admin_inicial():
             usuario.is_admin = True
             db.commit()
             logger.info("Conta %s promovida a admin (ADMIN_EMAIL_INICIAL).", settings.ADMIN_EMAIL_INICIAL)
+        if usuario:
+            # Sensor criado antes de existir conta (cadastro antigo, por token
+            # administrativo) fica sem dono: passa para o admin inicial.
+            sem_dono = db.query(SensorConfig).filter(SensorConfig.usuario_id.is_(None)).all()
+            for sensor in sem_dono:
+                sensor.usuario_id = usuario.id
+            if sem_dono:
+                db.commit()
+                logger.info("%d sensor(es) sem dono atribuído(s) a %s.", len(sem_dono), settings.ADMIN_EMAIL_INICIAL)
     except Exception:
         logger.exception("Falha ao promover admin inicial")
         db.rollback()

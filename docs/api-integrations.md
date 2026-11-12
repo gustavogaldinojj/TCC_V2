@@ -82,8 +82,24 @@
 - Ao contrário das três fontes acima (o backend busca os dados por
   scheduler), o sensor de nível de água é o próprio dispositivo que envia
   leituras: `POST /api/v1/sensores/nivel-agua`, autenticado por um token
-  de dispositivo (`X-Device-Token`) gerado no cadastro do sensor
-  (`PUT /api/v1/sensores/config`, protegido por `X-Admin-Token`).
+  de dispositivo (`X-Device-Token`) gerado no cadastro do sensor.
+- **Cadastro por conta de usuário (sem token administrativo):** qualquer
+  pessoa logada cadastra os próprios sensores na aba **Meus sensores**
+  (vários por conta). O token do dispositivo fica visível ali a qualquer
+  momento, com botão de copiar e opção de gerar um novo.
+
+  | Rota | Acesso | Uso |
+  |---|---|---|
+  | `GET /api/v1/sensores` | público | resumo de todos os sensores (mapa) — sem token nem dono |
+  | `GET /api/v1/sensores/meus` | logado | sensores da conta (admin vê todos), com o token |
+  | `POST /api/v1/sensores` | logado | cadastra um sensor |
+  | `PUT` / `DELETE /api/v1/sensores/{id}` | dono ou admin | edita / exclui (com as leituras) |
+  | `POST /api/v1/sensores/{id}/novo-token` | dono ou admin | troca o token do dispositivo |
+  | `GET /api/v1/sensores/{id}/leituras` e `/estatisticas` | dono ou admin | dados do gráfico |
+  | `POST /api/v1/sensores/nivel-agua` | dispositivo (`X-Device-Token`) | envio de leitura pelo ESP32 |
+- Alerta: leitura acima do limiar do sensor dispara e-mail imediato para o
+  **dono** e para os **responsáveis pelo estado** (hidrologia ou todas);
+  cooldown de `ALERTA_COOLDOWN_HORAS` por sensor.
 - O ESP32 envia a distância medida pelo sensor ultrassônico
   (`distancia_cm`); o backend calcula o nível de água a partir da altura
   de instalação cadastrada (`nivel_agua_cm = altura_instalacao_cm -

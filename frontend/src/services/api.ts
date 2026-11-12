@@ -11,7 +11,8 @@ export interface DashboardSummary {
   total_focos_calor: number;
   total_alertas_hidrologicos: number;
   total_alertas_desmatamento: number;
-  nivel_agua_atual_cm: number | null;
+  total_sensores: number;
+  sensores_em_alerta: number;
   fontes_status: FonteStatus[];
   periodo_inicio: string | null;
   periodo_fim: string | null;
@@ -77,26 +78,40 @@ export const enviarMensagemChat = (mensagem: string, sessaoId?: string) =>
     .post<ChatResponse>("/chat", { mensagem, sessao_id: sessaoId }, { timeout: 60000 })
     .then((r) => r.data);
 
-export interface SensorConfig {
+// ---------- Sensores de nível de água (cada usuário cadastra os seus) ----------
+
+export interface SensorInput {
+  nome: string;
+  latitude: number;
+  longitude: number;
+  altura_instalacao_cm: number;
+  limiar_alerta_cm: number | null;
+}
+
+export interface UltimaLeitura {
+  nivel_agua_cm: number;
+  distancia_cm: number;
+  data_leitura: string;
+}
+
+/** Resumo público (mapa/dashboard): sem token nem dono. */
+export interface SensorPublico {
   id: number;
   nome: string;
   latitude: number;
   longitude: number;
-  altura_instalacao_cm: number;
+  estado: string | null;
   limiar_alerta_cm: number | null;
-  atualizado_em: string | null;
+  status: "alerta" | "normal" | "sem_leituras";
+  ultima_leitura: UltimaLeitura | null;
 }
 
-export interface SensorConfigComToken extends SensorConfig {
+/** Visão do dono (ou admin): configuração completa + token do ESP32. */
+export interface Sensor extends SensorPublico {
+  altura_instalacao_cm: number;
+  dono_nome: string | null;
   device_token: string;
-}
-
-export interface SensorConfigInput {
-  nome: string;
-  latitude: number;
-  longitude: number;
-  altura_instalacao_cm: number;
-  limiar_alerta_cm: number | null;
+  atualizado_em: string | null;
 }
 
 export interface LeituraSensor {
@@ -107,21 +122,32 @@ export interface LeituraSensor {
   fonte_codigo: string;
 }
 
-export const getSensorConfig = () =>
-  api.get<SensorConfig | null>("/sensores/config").then((r) => r.data);
+const autenticado = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
 
-export const salvarSensorConfig = (payload: SensorConfigInput, adminToken: string) =>
+export const getSensoresPublicos = () => api.get<SensorPublico[]>("/sensores").then((r) => r.data);
+
+export const getMeusSensores = (token: string) =>
+  api.get<Sensor[]>("/sensores/meus", autenticado(token)).then((r) => r.data);
+
+export const criarSensor = (payload: SensorInput, token: string) =>
+  api.post<Sensor>("/sensores", payload, autenticado(token)).then((r) => r.data);
+
+export const atualizarSensor = (id: number, payload: SensorInput, token: string) =>
+  api.put<Sensor>(`/sensores/${id}`, payload, autenticado(token)).then((r) => r.data);
+
+export const excluirSensor = (id: number, token: string) =>
+  api.delete(`/sensores/${id}`, autenticado(token)).then(() => undefined);
+
+export const gerarNovoTokenSensor = (id: number, token: string) =>
+  api.post<Sensor>(`/sensores/${id}/novo-token`, null, autenticado(token)).then((r) => r.data);
+
+export const getLeiturasDoSensor = (id: number, token: string, limit = 200) =>
   api
-    .put<SensorConfigComToken>("/sensores/config", payload, {
-      headers: { "X-Admin-Token": adminToken },
-    })
+    .get<LeituraSensor[]>(`/sensores/${id}/leituras`, { params: { limit }, ...autenticado(token) })
     .then((r) => r.data);
 
-export const getLeiturasSensor = (limit = 200) =>
-  api.get<LeituraSensor[]>("/sensores/leituras", { params: { limit } }).then((r) => r.data);
-
-export const getSensorEstatisticas = () =>
-  api.get("/sensores/estatisticas").then((r) => r.data);
+export const getEstatisticasDoSensor = (id: number, token: string) =>
+  api.get<AnaliseBotResponse>(`/sensores/${id}/estatisticas`, autenticado(token)).then((r) => r.data);
 
 // ---------- Contas de usuário (alertas por responsabilidade regional) ----------
 
@@ -247,4 +273,17 @@ export interface SerieVazaoPonto {
   variacao_atual_pct: number | null;
   pico_previsto: { data: string; vazao_m3s: number; variacao_pct: number } | null;
   serie: { data: string; vazao_m3s: number; tipo: "observado" | "previsao"; variacao_pct: number | null }[];
+}
+
+// ---------- Queimadas / desmatamento: concentração espacial por estado ----------
+
+export interface SerieConcentracaoEstado {
+  estado: string;
+  indice_cor: number;
+  total: number;
+  valor_atual: number;
+  nivel_risco: NivelRisco;
+  pico: { data: string; valor: number } | null;
+  amostrado: boolean;
+  serie: { data: string; valor: number }[];
 }

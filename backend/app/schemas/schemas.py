@@ -65,7 +65,7 @@ class SensorLeituraOut(BaseModel):
         from_attributes = True
 
 
-class SensorConfigIn(BaseModel):
+class SensorIn(BaseModel):
     nome: str
     latitude: float
     longitude: float
@@ -73,21 +73,31 @@ class SensorConfigIn(BaseModel):
     limiar_alerta_cm: Optional[float] = None
 
 
-class SensorConfigOut(BaseModel):
+class UltimaLeituraOut(BaseModel):
+    nivel_agua_cm: float
+    distancia_cm: float
+    data_leitura: datetime
+
+
+class SensorPublicoOut(BaseModel):
+    """O que qualquer visitante vê de um sensor (mapa/dashboard): sem token
+    do dispositivo e sem dados do dono."""
     id: int
     nome: str
     latitude: float
     longitude: float
+    estado: Optional[str] = None
+    limiar_alerta_cm: Optional[float] = None
+    status: str  # "alerta" | "normal" | "sem_leituras"
+    ultima_leitura: Optional[UltimaLeituraOut] = None
+
+
+class SensorOut(SensorPublicoOut):
+    """Visão do dono (ou admin): configuração completa + token do ESP32."""
     altura_instalacao_cm: float
-    limiar_alerta_cm: Optional[float]
-    atualizado_em: Optional[datetime]
-
-    class Config:
-        from_attributes = True
-
-
-class SensorConfigComTokenOut(SensorConfigOut):
+    dono_nome: Optional[str] = None
     device_token: str
+    atualizado_em: Optional[datetime] = None
 
 
 class FonteStatusOut(BaseModel):
@@ -105,7 +115,8 @@ class DashboardSummaryOut(BaseModel):
     total_focos_calor: int
     total_alertas_hidrologicos: int
     total_alertas_desmatamento: int
-    nivel_agua_atual_cm: Optional[float]
+    total_sensores: int = 0
+    sensores_em_alerta: int = 0
     fontes_status: list[FonteStatusOut]
     periodo_inicio: Optional[datetime]
     periodo_fim: Optional[datetime]
