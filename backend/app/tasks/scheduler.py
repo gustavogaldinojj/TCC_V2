@@ -20,6 +20,7 @@ INTERVALOS_MIN = {
     "nasa_firms": settings.COLETA_INTERVALO_QUEIMADAS_MIN,
     "open_meteo_flood": settings.COLETA_INTERVALO_HIDROLOGIA_MIN,
     "global_forest_watch": settings.COLETA_INTERVALO_DESMATAMENTO_MIN,
+    "open_meteo_clima": settings.COLETA_INTERVALO_CLIMA_MIN,
 }
 
 

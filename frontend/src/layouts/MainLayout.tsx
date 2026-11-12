@@ -13,7 +13,7 @@ const NAV_ITEMS = [
   { to: "/queimadas", label: "Queimadas", icon: Flame },
   { to: "/hidrologia", label: "Hidrológico", icon: Droplets },
   { to: "/desmatamento", label: "Desmatamento", icon: TreeDeciduous },
-  { to: "/sensor", label: "Sensor", icon: Gauge },
+  { to: "/sensor", label: "Meus sensores", icon: Gauge },
   { to: "/chat", label: "EcoSmart AI", icon: MessageCircle },
   { to: "/relatorios", label: "Relatórios", icon: FileText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },

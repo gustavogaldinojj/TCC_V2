@@ -94,11 +94,15 @@ export default function DashboardPage() {
               subtitle={`Fonte: Global Forest Watch`}
             />
             <IndicatorCard
-              title="Nível de água atual"
-              value={dados.nivel_agua_atual_cm !== null ? `${dados.nivel_agua_atual_cm.toFixed(1)} cm` : "sem leituras"}
+              title="Sensores de nível de água"
+              value={dados.total_sensores}
               icon={Gauge}
               colorClass="text-cyan-600"
-              subtitle={`Fonte: Sensor ESP32`}
+              subtitle={
+                dados.total_sensores === 0
+                  ? "Nenhum sensor cadastrado na região"
+                  : `${dados.sensores_em_alerta} em alerta · Fonte: ESP32 dos usuários`
+              }
             />
           </div>
 
