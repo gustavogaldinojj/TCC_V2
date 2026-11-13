@@ -35,17 +35,6 @@ class BotHidrologico(BaseBot):
         )
         registros = filtrar_por_regiao(query, RegistroHidrologico, regiao).all()
 
-        # Série diária (registros observados por dia) para o gráfico de
-        # tendência — mesmo formato usado por queimadas/desmatamento.
-        query_observados = db.query(RegistroHidrologico).filter(
-            RegistroHidrologico.data_referencia >= inicio,
-            RegistroHidrologico.tipo_dado == "observado",
-        )
-        serie_diaria = serie_diaria_de_query(
-            filtrar_por_regiao(query_observados, RegistroHidrologico, regiao),
-            RegistroHidrologico.data_referencia,
-        )
-
         if not registros:
             return AnaliseBotResultado(
                 sucesso=True,
