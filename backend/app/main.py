@@ -46,11 +46,7 @@ def _seed_dados_iniciais():
         ]
         for codigo, nome, url in fontes_iniciais:
             if not db.query(DataSource).filter_by(codigo=codigo).first():
-                status_inicial = (
-                    settings.integration_status(settings.RESEND_API_KEY)
-                    if codigo == "email_alertas" else "nao_configurada"
-                )
-                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status=status_inicial))
+                db.add(DataSource(codigo=codigo, nome=nome, url_documentacao=url, status="nao_configurada"))
 
         # Status do e-mail reflete o .env a cada subida (credenciais podem
         # ter sido adicionadas/removidas desde a última vez).
