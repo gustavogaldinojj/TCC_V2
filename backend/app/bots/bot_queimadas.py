@@ -80,7 +80,12 @@ class BotQueimadas(BaseBot):
             valores_atuais=valores_atuais,
         )
 
-    def analisar(self, db: Session, janela_horas: int = 24, regiao: str | None = None) -> AnaliseBotResultado:
+    def analisar(
+        self, db: Session, janela_horas: int = 24, regiao: str | None = None, com_grafico: bool = True,
+    ) -> AnaliseBotResultado:
+        """`com_grafico=False` pula a série por estado do gráfico (cara de
+        calcular) — para quem só precisa do nível e do resumo: relatório,
+        chatbot e avaliação de alertas."""
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(hours=janela_horas)
 
@@ -103,7 +108,7 @@ class BotQueimadas(BaseBot):
                 f"{JANELA_COMPARACAO_DIAS} dias anteriores ({media_historica_diaria:.1f} focos/dia)."
             )
 
-        series_concentracao = self._series_grafico(db, agora, regiao, focos)
+        series_concentracao = self._series_grafico(db, agora, regiao, focos) if com_grafico else []
         grafico = {
             "series_concentracao": series_concentracao,
             "limiar_atencao": LIMIAR_ATENCAO_CLUSTER,

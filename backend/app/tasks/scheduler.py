@@ -4,6 +4,7 @@ de usuários — roda em background dentro do processo do backend.
 """
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -11,6 +12,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.coleta_service import executar_coleta, INTEGRATIONS
 from app.services.alerta_service import avaliar_riscos_por_estado
+from app.services.retencao_service import limpar_dados_antigos
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,22 @@ async def _job_alertas():
         db.close()
 
 
+def _limpar_dados_antigos_sync():
+    db = SessionLocal()
+    try:
+        limpar_dados_antigos(db)
+    finally:
+        db.close()
+
+
+async def _job_retencao():
+    try:
+        # Numa thread: apagar dezenas de milhares de linhas não pode travar a API.
+        await asyncio.to_thread(_limpar_dados_antigos_sync)
+    except Exception:
+        logger.exception("Job de retenção de dados falhou (isolado)")
+
+
 def iniciar_scheduler():
     for fonte_codigo in INTEGRATIONS:
         intervalo = INTERVALOS_MIN.get(fonte_codigo, 60)
@@ -68,6 +86,16 @@ def iniciar_scheduler():
         "Job agendado: avaliação de alertas por estado a cada %d minutos",
         settings.COLETA_INTERVALO_ALERTAS_MIN,
     )
+    scheduler.add_job(
+        _job_retencao,
+        "interval",
+        hours=24,
+        id="retencao_dados",
+        replace_existing=True,
+        # Primeira execução logo após a subida (o banco já começa enxuto).
+        next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
+    )
+    logger.info("Job agendado: retenção de dados a cada 24 horas")
     scheduler.start()
 
 

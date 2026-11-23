@@ -287,3 +287,46 @@ export interface SerieConcentracaoEstado {
   amostrado: boolean;
   serie: { data: string; valor: number }[];
 }
+
+// ---------- Relatórios (folha A4 na tela + download em PDF) ----------
+
+export interface SecaoRelatorio {
+  categoria: "queimadas" | "hidrologia" | "desmatamento" | "clima";
+  titulo: string;
+  nivel_risco: NivelRisco;
+  resumo: string;
+  periodo: string;
+  destaques: { rotulo: string; valor: string }[];
+  limitacoes: string;
+}
+
+export interface Relatorio {
+  titulo: string;
+  estado_nome: string;
+  gerado_em: string;
+  periodo_inicio: string;
+  periodo_fim: string;
+  filtros: { estado: string | null; categoria: string | null };
+  secoes: SecaoRelatorio[];
+  metodologia: string;
+  fontes: string[];
+  limitacoes: string;
+  aviso: string;
+}
+
+const paramsRelatorio = (dias: number, estado: string | null) => ({ dias, estado: estado || undefined });
+
+export const gerarRelatorio = (dias: number, estado: string | null) =>
+  api.get<Relatorio>("/relatorios", { params: paramsRelatorio(dias, estado), timeout: 60000 }).then((r) => r.data);
+
+/** Baixa o PDF e devolve o arquivo + o nome sugerido pelo servidor. */
+export const baixarRelatorioPdf = async (dias: number, estado: string | null) => {
+  const r = await api.get<Blob>("/relatorios/pdf", {
+    params: paramsRelatorio(dias, estado),
+    responseType: "blob",
+    timeout: 60000,
+  });
+  const disposicao: string = r.headers["content-disposition"] ?? "";
+  const nome = /filename="?([^"]+)"?/.exec(disposicao)?.[1] ?? `relatorio-ecosmart-${estado || "brasil"}.pdf`;
+  return { arquivo: r.data, nome };
+};

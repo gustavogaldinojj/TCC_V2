@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     # janela, a menos que o nível de risco tenha piorado.
     ALERTA_COOLDOWN_HORAS: int = 6
 
+    # ---------- Retenção de dados (dias mantidos no banco) ----------
+    # Um pouco acima do que os bots usam; ver app/services/retencao_service.py.
+    RETENCAO_DIAS_DESMATAMENTO: int = 65
+    RETENCAO_DIAS_QUEIMADAS: int = 35
+    RETENCAO_DIAS_HIDRO_CLIMA: int = 60
+    RETENCAO_DIAS_COLETAS: int = 30
+
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

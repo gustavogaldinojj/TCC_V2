@@ -191,8 +191,26 @@ class MapaOcorrenciasOut(BaseModel):
     sensor_nivel_agua: list[OcorrenciaSensorMapaOut] = []
 
 
+class DestaqueRelatorioOut(BaseModel):
+    rotulo: str
+    valor: str
+
+
+class SecaoRelatorioOut(BaseModel):
+    categoria: str
+    titulo: str
+    nivel_risco: str
+    resumo: str
+    periodo: str
+    destaques: list[DestaqueRelatorioOut]
+    limitacoes: str
+
+
 class RelatorioOut(BaseModel):
     titulo: str
+    estado_nome: str
+    gerado_em: str
+    secoes: list[SecaoRelatorioOut]
     periodo_inicio: str
     periodo_fim: str
     filtros: dict[str, Optional[str]]

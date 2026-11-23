@@ -6,6 +6,7 @@ Uma falha em uma fonte NÃO deve impedir a coleta das demais — cada
 integração é executada de forma isolada e com seu próprio tratamento
 de erro.
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 
@@ -22,6 +23,9 @@ from app.models.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Referência às tarefas em segundo plano (o asyncio só guarda referência fraca).
+_TAREFAS_EM_SEGUNDO_PLANO: set[asyncio.Task] = set()
 
 INTEGRATIONS = {
     "nasa_firms": (NasaFirmsIntegration(), FocoCalor),
@@ -99,7 +103,33 @@ async def executar_coleta(db: Session, fonte_codigo: str, manual: bool = False) 
 
     execucao.finalizado_em = datetime.now(timezone.utc)
     db.commit()
+
+    if fonte_codigo == "global_forest_watch" and execucao.sucesso:
+        # Em segundo plano e numa thread: são segundos de CPU, e nem o loop do
+        # backend nem quem pediu a coleta (ex.: coleta manual) devem esperar.
+        tarefa = asyncio.create_task(asyncio.to_thread(aquecer_cache_desmatamento))
+        _TAREFAS_EM_SEGUNDO_PLANO.add(tarefa)
+        tarefa.add_done_callback(_TAREFAS_EM_SEGUNDO_PLANO.discard)
     return execucao
+
+
+def aquecer_cache_desmatamento() -> None:
+    """Pré-calcula o gráfico de desmatamento (Brasil e macrorregiões) logo
+    após uma coleta nova da GFW. Sem isso, a primeira pessoa a abrir a página
+    de cada região esperaria ~15s pelo cálculo da concentração acumulada."""
+    from app.bots.bot_desmatamento import BotDesmatamento
+    from app.core.database import SessionLocal
+    from app.utils.regioes_brasil import REGIOES_BBOX_CACHE
+
+    db = SessionLocal()
+    try:
+        for regiao in [None, *REGIOES_BBOX_CACHE]:
+            BotDesmatamento().analisar(db, regiao=regiao)
+        logger.info("Cache do gráfico de desmatamento pré-calculado (%d regiões).", len(REGIOES_BBOX_CACHE) + 1)
+    except Exception:
+        logger.exception("Falha ao pré-calcular o cache do gráfico de desmatamento (isolado)")
+    finally:
+        db.close()
 
 
 async def executar_todas_coletas(db: Session) -> list[ColetaExecucao]:

@@ -43,7 +43,7 @@ def montar_contexto(db: Session, categorias: list[str]) -> tuple[str, dict]:
     agora = datetime.now(timezone.utc)
 
     if "queimada" in categorias:
-        resultado = BotQueimadas().analisar(db)
+        resultado = BotQueimadas().analisar(db, com_grafico=False)
         total_geral = db.query(FocoCalor).count()
         partes.append(
             f"QUEIMADAS (fonte: NASA FIRMS, período: {resultado.periodo_analisado}):\n"
@@ -71,7 +71,7 @@ def montar_contexto(db: Session, categorias: list[str]) -> tuple[str, dict]:
         }
 
     if "desmatamento" in categorias:
-        resultado = BotDesmatamento().analisar(db)
+        resultado = BotDesmatamento().analisar(db, com_grafico=False)
         total_geral = db.query(AlertaDesmatamento).count()
         partes.append(
             f"DESMATAMENTO (fonte: Global Forest Watch, período: {resultado.periodo_analisado}):\n"
