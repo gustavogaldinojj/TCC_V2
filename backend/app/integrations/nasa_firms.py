@@ -38,9 +38,11 @@ logger = logging.getLogger(__name__)
 
 FIRMS_BASE_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
 
-# Produto padrão: VIIRS SNPP NRT, com boa resolução espacial (375m) e cobertura
-# recente. Outros produtos válidos: "MODIS_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT".
-DEFAULT_PRODUCT = "VIIRS_SNPP_NRT"
+# Produto padrão: VIIRS NOAA-21 NRT, com boa resolução espacial (375m) e cobertura
+# recente. Outros produtos válidos: "MODIS_NRT", "VIIRS_NOAA20_NRT", "VIIRS_SNPP_NRT".
+# Obs.: o VIIRS_SNPP_NRT parou de publicar dados em 2026-11-02 (ver
+# /api/data_availability/csv/{MAP_KEY}/ALL) e passou a retornar CSV vazio.
+DEFAULT_PRODUCT = "VIIRS_NOAA21_NRT"
 
 
 class NasaFirmsIntegration(BaseIntegration):
