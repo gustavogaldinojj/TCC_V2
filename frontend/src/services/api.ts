@@ -286,6 +286,23 @@ export interface SerieConcentracaoEstado {
   pico: { data: string; valor: number } | null;
   amostrado: boolean;
   serie: { data: string; valor: number }[];
+  // Previsão calculada pelo bot (tendência; ausente/vazia sem histórico suficiente).
+  previsao?: { data: string; valor: number }[];
+  pico_previsto?: { data: string; valor: number; nivel_risco: NivelRisco } | null;
+  dias_ajuste?: number;
+  confianca_previsao?: "baixa" | "moderada" | null;
+}
+
+/** Previsão de risco de fogo por UF (Fórmula de Monte Alegre), calculada
+ *  pelo bot de queimadas a partir da umidade e chuva previstas. */
+export interface SerieRiscoFogoEstado {
+  estado: string;
+  indice_cor: number;
+  nivel_risco: NivelRisco;
+  classe_pico: string; // nulo | pequeno | médio | alto | muito alto
+  valor_atual: number | null;
+  pico_previsto: { data: string; valor: number };
+  serie: { data: string; valor: number; tipo: "observado" | "previsao" }[];
 }
 
 // ---------- Relatórios (folha A4 na tela + download em PDF) ----------

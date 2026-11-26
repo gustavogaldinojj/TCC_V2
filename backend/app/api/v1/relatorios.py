@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.models import RelatorioGerado, RegiaoGeografica
 from app.schemas.schemas import RelatorioOut
-from app.bots.base_bot import AnaliseBotResultado
+from app.bots.base_bot import (
+    AnaliseBotResultado,
+    formatar_periodo as _formatar_periodo,
+    sem_series as _sem_series,
+)
 from app.bots.bot_analitico import BotAnalitico
 from app.services.relatorio_pdf import gerar_pdf
 
@@ -19,26 +23,6 @@ TITULOS_SECAO = {
     "desmatamento": "Desmatamento",
     "clima": "Clima (chuva, vento e temperatura)",
 }
-
-# Séries dos gráficos: úteis na tela de cada categoria, mas pesadas e sem
-# uso no relatório — ficam fora do JSON devolvido e do que é gravado no banco.
-CHAVES_SERIES = {"series_vazao", "series_concentracao", "serie_diaria"}
-
-
-def _sem_series(detalhes: dict) -> dict:
-    return {k: v for k, v in detalhes.items() if k not in CHAVES_SERIES}
-
-
-def _formatar_periodo(periodo: str) -> str:
-    """'2026-10-15T...+00:00 a 2026-11-14T...' -> '15/10/2026 a 14/11/2026'."""
-    try:
-        inicio, fim = periodo.split(" a ")
-        return " a ".join(
-            datetime.fromisoformat(p.strip()).strftime("%d/%m/%Y") for p in (inicio, fim)
-        )
-    except ValueError:
-        return periodo
-
 
 def _pct(v) -> str:
     return f"{v:+.0f}% vs. média anterior" if v is not None else "sem base histórica"

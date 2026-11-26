@@ -41,7 +41,10 @@ UPSERT_ATUALIZANDO = {
     "open_meteo_flood": ("uq_hidro_dedup", ["vazao_m3s", "dados_brutos"]),
     "open_meteo_clima": (
         "uq_meteo_dedup",
-        ["tipo_dado", "temp_max_c", "temp_min_c", "precipitacao_mm", "rajada_vento_kmh", "dados_brutos"],
+        [
+            "tipo_dado", "temp_max_c", "temp_min_c", "precipitacao_mm", "rajada_vento_kmh",
+            "umidade_min_pct", "dados_brutos",
+        ],
     ),
 }
 

@@ -149,6 +149,8 @@ class RegistroMeteorologico(Base):
     temp_min_c = Column(Float)
     precipitacao_mm = Column(Float)
     rajada_vento_kmh = Column(Float)
+    # Umidade relativa mínima do dia (%), usada no risco de fogo (FMA).
+    umidade_min_pct = Column(Float)
     fonte_codigo = Column(String(50), default="open_meteo_clima")
     geo_validation_method = Column(String(30))
     coletado_em = Column(DateTime(timezone=True), default=utcnow)

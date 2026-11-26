@@ -74,6 +74,26 @@ def serie_diaria_de_query(query, coluna_data) -> list[dict]:
     return [{"data": linha.dia.date().isoformat(), "total": linha.total} for linha in agregada.all()]
 
 
+# Séries dos gráficos: úteis na tela de cada categoria, mas pesadas e sem
+# uso em relatório/chat — ficam fora do JSON do relatório e do contexto do LLM.
+CHAVES_SERIES = {"series_vazao", "series_concentracao", "serie_diaria", "series_risco_fogo"}
+
+
+def sem_series(detalhes: dict) -> dict:
+    return {k: v for k, v in detalhes.items() if k not in CHAVES_SERIES}
+
+
+def formatar_periodo(periodo: str) -> str:
+    """'2026-10-15T...+00:00 a 2026-11-14T...' -> '15/10/2026 a 14/11/2026'."""
+    try:
+        inicio, fim = periodo.split(" a ")
+        return " a ".join(
+            datetime.fromisoformat(p.strip()).strftime("%d/%m/%Y") for p in (inicio, fim)
+        )
+    except ValueError:
+        return periodo
+
+
 def variacao_pct(atual: float, historico: float) -> float | None:
     """Variação percentual de `atual` frente a uma média histórica
     `historico` (mesma unidade/normalização). None se não houver base
@@ -127,6 +147,8 @@ def series_concentracao_por_estado(
     limiar_alto: float,
     acumulado: bool,
     valores_atuais: dict[str, int] | None = None,
+    ajuste_inicio: date | None = None,
+    ajuste_fim: date | None = None,
 ) -> list[dict]:
     """
     Série diária da MÉTRICA DE RISCO (maior concentração espacial) por
@@ -137,6 +159,14 @@ def series_concentracao_por_estado(
     `valores_atuais` (opcional) = valor que o bot usou na classificação de
     cada estado, quando a janela da regra não coincide com o dia de
     calendário (ex.: queimadas usam as últimas 24h).
+
+    Previsão (opcional, ver `app/bots/previsao.py`): com `ajuste_inicio` e
+    `ajuste_fim`, o bot projeta a série pelos próximos dias.
+     - O ajuste usa só os dias entre os dois: antes de `ajuste_inicio` não
+       havia coleta (zeros que simulariam um crescimento falso).
+     - Dias observados depois de `ajuste_fim` saem da série: são o dia
+       ainda incompleto (queimadas) ou dias ainda não publicados pela
+       fonte (desmatamento) — no gráfico, viram parte da previsão.
     """
     from app.bots.clustering import maior_cluster_por_dia
 
@@ -157,6 +187,12 @@ def series_concentracao_por_estado(
             serie.append({"data": d.isoformat(), "valor": valor})
 
         valor_atual = (valores_atuais or {}).get(estado, serie[-1]["valor"] if serie else 0)
+
+        previsao: dict = {}
+        if ajuste_inicio is not None and ajuste_fim is not None:
+            serie = [p for p in serie if p["data"] <= ajuste_fim.isoformat()]
+            previsao = _projetar_serie(serie, ajuste_inicio, ajuste_fim, fim, acumulado, limiar_atencao, limiar_alto)
+
         pico = max(serie, key=lambda p: p["valor"], default=None)
         series.append({
             "estado": estado,
@@ -167,5 +203,45 @@ def series_concentracao_por_estado(
             "pico": pico if pico and pico["valor"] > 0 else None,
             "amostrado": amostrado,
             "serie": serie,
+            **previsao,
         })
     return series
+
+
+def _projetar_serie(
+    serie: list[dict], ajuste_inicio: date, ajuste_fim: date, fim: date,
+    acumulado: bool, limiar_atencao: float, limiar_alto: float,
+) -> dict:
+    """Campos de previsão de um estado: `previsao` (pontos futuros),
+    `pico_previsto`, `dias_ajuste` e `confianca_previsao`."""
+    from app.bots.previsao import DIAS_PREVISAO, MIN_DIAS_PREVISAO, holt_amortecido, rotulo_confianca
+
+    valores = [
+        p["valor"] for p in serie
+        if ajuste_inicio.isoformat() <= p["data"] <= ajuste_fim.isoformat()
+    ]
+    vazio = {"previsao": [], "pico_previsto": None, "dias_ajuste": len(valores), "confianca_previsao": None}
+    if len(valores) < MIN_DIAS_PREVISAO:
+        return vazio
+
+    # Do dia seguinte ao último usado no ajuste até DIAS_PREVISAO dias além de `fim`.
+    horizonte = (fim - ajuste_fim).days + DIAS_PREVISAO - 1
+    projecao = holt_amortecido(valores, horizonte)
+    piso = valores[-1] if acumulado else 0  # acumulado: a linha só sobe
+    previsao, minimo = [], piso
+    for i, v in enumerate(projecao, start=1):
+        valor = max(round(v), minimo)
+        if acumulado:
+            minimo = valor
+        previsao.append({"data": (ajuste_fim + timedelta(days=i)).isoformat(), "valor": valor})
+
+    pico = max(previsao, key=lambda p: p["valor"])
+    return {
+        "previsao": previsao,
+        "pico_previsto": {
+            **pico,
+            "nivel_risco": classificar_por_limiar(pico["valor"], limiar_atencao, limiar_alto).value,
+        },
+        "dias_ajuste": len(valores),
+        "confianca_previsao": rotulo_confianca(len(valores)),
+    }

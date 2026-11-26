@@ -81,9 +81,18 @@ class BotDesmatamento(BaseBot):
             .filter(AlertaDesmatamento.estado.in_(top))
             .all()
         )
+        # Previsão do bot: ajuste do primeiro ao ÚLTIMO dia com alertas — a GFW
+        # publica com atraso, então os dias seguintes (até hoje) ainda não
+        # têm dados e entram como previsão.
+        primeiro, ultimo = self._query_base(
+            db, inicio, agora, regiao,
+            func.min(AlertaDesmatamento.data_alerta), func.max(AlertaDesmatamento.data_alerta),
+        ).one()
         return series_concentracao_por_estado(
             linhas, inicio.date(), agora.date(), RAIO_CLUSTER_KM,
             LIMIAR_ATENCAO_CLUSTER, LIMIAR_ALTO_CLUSTER, acumulado=True,
+            ajuste_inicio=primeiro.date() if primeiro else None,
+            ajuste_fim=ultimo.date() if ultimo else None,
         )
 
     def analisar(

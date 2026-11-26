@@ -52,7 +52,8 @@ export default function DesmatamentoPage() {
       {analise && (
         <GraficoRisco
           titulo="Risco de desmatamento: concentração de alertas acumulada em 30 dias"
-          descricao={`Maior número de alertas a até 1 km uns dos outros desde o início da janela de 30 dias, nos estados com mais alertas. A linha só sobe: mostra quando uma frente de desmatamento se formou. Acima de 3 = atenção, acima de 10 = risco alto.`}
+          descricao={`Maior número de alertas a até 1 km uns dos outros desde o início da janela de 30 dias, nos estados com mais alertas. A linha só sobe: mostra quando uma frente de desmatamento se formou. Acima de 3 = atenção, acima de 10 = risco alto. Linha cheia = observado, tracejada = previsão do bot (tendência dos últimos dias). A Global Forest Watch publica os alertas com atraso, então os dias após o último dado publicado também entram como previsão.`}
+          rotuloFimObservado="último dado publicado"
           series={seriesDeConcentracao(analise.detalhes.series_concentracao ?? [], {
             unidade: "alertas",
             rotuloAtual: "Concentração em 30 dias",

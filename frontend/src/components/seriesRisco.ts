@@ -2,7 +2,9 @@
  * Adaptadores: convertem o formato de cada fonte (hidrologia, concentração
  * de queimadas/desmatamento, sensor) para o formato único do GraficoRisco.
  */
-import { LeituraSensor, Sensor, SerieConcentracaoEstado, SerieVazaoPonto } from "../services/api";
+import {
+  LeituraSensor, Sensor, SerieConcentracaoEstado, SerieRiscoFogoEstado, SerieVazaoPonto,
+} from "../services/api";
 import type { SerieRisco } from "./GraficoRisco";
 
 // "2026-10-31" -> "31/10" sem passar por Date (evita deslocar um dia pelo fuso).
@@ -12,6 +14,10 @@ export function diaMes(iso: string): string {
 }
 
 const fmtNum = (v: number, casas = 0) => v.toLocaleString("pt-BR", { maximumFractionDigits: casas });
+
+const ROTULOS_NIVEL: Record<string, string> = {
+  normal: "normal", atencao: "atenção", moderado: "moderado", alto: "alto", critico: "crítico",
+};
 export const fmtVazao = (v: number) => `${fmtNum(v)} m³/s`;
 export const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${fmtNum(v)}%`;
 
@@ -80,19 +86,60 @@ export function seriesDeConcentracao(
         valor: s.pico ? `${s.pico.valor} ${opcoes.unidade} em ${diaMes(s.pico.data)}` : "—",
       });
     }
+    if (s.pico_previsto) {
+      const nivel = ROTULOS_NIVEL[s.pico_previsto.nivel_risco] ?? s.pico_previsto.nivel_risco;
+      resumo.push({
+        rotulo: "Previsão (7 dias)",
+        valor: `até ${fmtNum(s.pico_previsto.valor)} ${opcoes.unidade} (${nivel}) em ${diaMes(s.pico_previsto.data)}`,
+      });
+      resumo.push({
+        rotulo: "Confiança",
+        valor: `${s.confianca_previsao ?? "baixa"} (${s.dias_ajuste ?? 0} dias de histórico)`,
+      });
+    }
     if (s.amostrado) resumo.push({ rotulo: "Obs.", valor: "estimado por amostragem (volume muito alto)" });
     return {
       id: s.estado,
       nome: s.estado,
       indice_cor: s.indice_cor,
       nivel_risco: s.nivel_risco,
-      pontos: s.serie.map((p) => ({ data: p.data, valor: p.valor })),
+      pontos: [
+        ...s.serie.map((p) => ({ data: p.data, valor: p.valor })),
+        ...(s.previsao ?? []).map((p) => ({ data: p.data, valor: p.valor, previsto: true })),
+      ],
       resumo,
     };
   });
 }
 
-export function seriesDoSensor(leituras: LeituraSensor[], config: Sensor | null): SerieRisco[] {
+/** Previsão de risco de fogo (FMA): observado + próximos dias tracejados. */
+export function seriesDeRiscoFogo(series: SerieRiscoFogoEstado[]): SerieRisco[] {
+  return series.map((s) => ({
+    id: s.estado,
+    nome: s.estado,
+    indice_cor: s.indice_cor,
+    nivel_risco: s.nivel_risco,
+    pontos: s.serie.map((p) => ({ data: p.data, valor: p.valor, previsto: p.tipo === "previsao" })),
+    resumo: [
+      { rotulo: "Índice hoje", valor: s.valor_atual !== null ? fmtNum(s.valor_atual, 1) : "—" },
+      {
+        rotulo: "Pico previsto",
+        valor: `${fmtNum(s.pico_previsto.valor, 1)} (${s.classe_pico}) em ${diaMes(s.pico_previsto.data)}`,
+      },
+    ],
+  }));
+}
+
+/** Campos de previsão que o bot do sensor devolve em `detalhes`. */
+export interface PrevisaoSensor {
+  previsao?: { data: string; valor: number }[];
+  taxa_cm_h?: number | null;
+  previsao_cruza_limiar_em?: string | null;
+}
+
+export function seriesDoSensor(
+  leituras: LeituraSensor[], config: Sensor | null, previsao?: PrevisaoSensor,
+): SerieRisco[] {
   if (!config) return [];
   // A API devolve as leituras da mais recente para a mais antiga.
   const ordenadas = [...leituras].reverse();
@@ -109,17 +156,27 @@ export function seriesDoSensor(leituras: LeituraSensor[], config: Sensor | null)
       nome: config.nome,
       indice_cor: 0,
       nivel_risco: nivel,
-      pontos: ordenadas.map((l) => ({
-        data: l.data_leitura,
-        valor: l.nivel_agua_cm,
-        detalhe: `distância ${fmtNum(l.distancia_cm, 1)} cm`,
-      })),
+      pontos: [
+        ...ordenadas.map((l) => ({
+          data: l.data_leitura,
+          valor: l.nivel_agua_cm,
+          detalhe: `distância ${fmtNum(l.distancia_cm, 1)} cm`,
+        })),
+        // Previsão do bot: tendência linear dos últimos 30 min, 1 ponto/min.
+        ...(atual ? previsao?.previsao ?? [] : []).map((p) => ({ data: p.data, valor: p.valor, previsto: true })),
+      ],
       aviso: atual ? undefined : "Nenhuma leitura recebida ainda.",
       resumo: [
         { rotulo: "Nível atual", valor: atual ? `${fmtNum(atual.nivel_agua_cm, 1)} cm` : "—" },
         { rotulo: "Máximo no período", valor: maxima ? `${fmtNum(maxima.nivel_agua_cm, 1)} cm` : "—" },
         { rotulo: "Limiar de alerta", valor: limiar !== null ? `${fmtNum(limiar, 1)} cm` : "não configurado" },
         { rotulo: "Altura de instalação", valor: `${fmtNum(config.altura_instalacao_cm, 1)} cm` },
+        ...(previsao?.taxa_cm_h != null
+          ? [{ rotulo: "Tendência (30 min)", valor: `${previsao.taxa_cm_h > 0 ? "+" : ""}${fmtNum(previsao.taxa_cm_h, 1)} cm/h` }]
+          : []),
+        ...(previsao?.previsao_cruza_limiar_em
+          ? [{ rotulo: "Cruza o limiar", valor: `previsto para ~${diaHora(previsao.previsao_cruza_limiar_em)}` }]
+          : []),
       ],
     },
   ];

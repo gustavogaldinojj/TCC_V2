@@ -4,7 +4,7 @@ import EmptyState from "../components/EmptyState";
 import MapaOcorrencias from "../components/MapaOcorrencias";
 import AnaliseRiscoCard from "../components/AnaliseRiscoCard";
 import GraficoRisco from "../components/GraficoRisco";
-import { seriesDeConcentracao } from "../components/seriesRisco";
+import { seriesDeConcentracao, seriesDeRiscoFogo } from "../components/seriesRisco";
 import { AnaliseBotResponse, getQueimadasEstatisticas } from "../services/api";
 import { useRegiao } from "../hooks/useRegiao";
 
@@ -52,7 +52,8 @@ export default function QueimadasPage() {
       {analise && (
         <GraficoRisco
           titulo="Risco de queimada: maior concentração de focos por dia"
-          descricao={`Maior número de focos de calor a até 5 km uns dos outros no mesmo dia, nos estados com mais focos nos últimos 30 dias. Acima de 10 = atenção, acima de 30 = risco alto (focos espalhados não indicam incêndio grande; concentrados, sim).`}
+          descricao={`Maior número de focos de calor a até 5 km uns dos outros no mesmo dia, nos estados com mais focos nos últimos 30 dias. Acima de 10 = atenção, acima de 30 = risco alto (focos espalhados não indicam incêndio grande; concentrados, sim). Linha cheia = observado, tracejada = previsão do bot para 7 dias (tendência dos últimos dias; confiança baixa enquanto houver pouco histórico).`}
+          rotuloFimObservado="último dia completo"
           series={seriesDeConcentracao(analise.detalhes.series_concentracao ?? [], {
             unidade: "focos",
             rotuloAtual: "Concentração nas últimas 24h",
@@ -66,6 +67,20 @@ export default function QueimadasPage() {
           ]}
           formatarValor={(v) => `${v}`}
           semDados="Nenhum foco de calor nos últimos 30 dias."
+        />
+      )}
+
+      {analise && (
+        <GraficoRisco
+          titulo="Previsão de risco de fogo (próximos 7 dias)"
+          descricao={`Calculada pelo bot com a Fórmula de Monte Alegre: acumula a secura do ar dia a dia (umidade mínima) e diminui ou zera com a chuva, usando a previsão do tempo de cada capital. Trecho tracejado = previsão. Acima de ${analise.detalhes.limiares_risco_fogo?.atencao ?? 3} = perigo médio (atenção), acima de ${analise.detalhes.limiares_risco_fogo?.alto ?? 8} = alto; acima de 20 = muito alto. Mostra os 5 estados com maior risco previsto. Indica propensão ao fogo, não prevê focos.`}
+          series={seriesDeRiscoFogo(analise.detalhes.series_risco_fogo ?? [])}
+          limiares={[
+            { valor: analise.detalhes.limiares_risco_fogo?.atencao ?? 3, rotulo: "Médio (3)", nivel: "atencao" },
+            { valor: analise.detalhes.limiares_risco_fogo?.alto ?? 8, rotulo: "Alto (8)", nivel: "alto" },
+          ]}
+          formatarValor={(v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}
+          semDados="Sem dados de umidade ainda — aguarde a próxima coleta de clima."
         />
       )}
 
