@@ -34,7 +34,11 @@ from app.utils.pontos_monitoramento_clima import PONTOS_CLIMA_CACHE
 logger = logging.getLogger(__name__)
 
 FORECAST_API_URL = "https://api.open-meteo.com/v1/forecast"
-VARIAVEIS_DIARIAS = "temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max"
+# relative_humidity_2m_min: umidade mínima do dia, usada no índice de risco de
+# fogo (Fórmula de Monte Alegre, ver app/bots/risco_fogo.py).
+VARIAVEIS_DIARIAS = (
+    "temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max,relative_humidity_2m_min"
+)
 FUSO = "America/Sao_Paulo"
 TAMANHO_LOTE = 10
 
@@ -109,9 +113,11 @@ class OpenMeteoClimaIntegration(BaseIntegration):
             daily.get("temperature_2m_min", []),
             daily.get("precipitation_sum", []),
             daily.get("wind_gusts_10m_max", []),
+            # Sem a chave (ex.: resposta antiga/mock), umidade fica None.
+            daily.get("relative_humidity_2m_min") or [None] * len(daily.get("time", [])),
         )
         registros = []
-        for data_str, tmax, tmin, chuva, rajada in colunas:
+        for data_str, tmax, tmin, chuva, rajada, umidade in colunas:
             if tmax is None and tmin is None and chuva is None and rajada is None:
                 continue
             try:
@@ -130,12 +136,14 @@ class OpenMeteoClimaIntegration(BaseIntegration):
                 "temp_min_c": tmin,
                 "precipitacao_mm": chuva,
                 "rajada_vento_kmh": rajada,
+                "umidade_min_pct": umidade,
                 "fonte_codigo": self.fonte_codigo,
                 "geo_validation_method": validacao["method"],
                 "coletado_em": datetime.now(timezone.utc),
                 "dados_brutos": {
                     "raw_date": data_str, "temperature_2m_max": tmax, "temperature_2m_min": tmin,
                     "precipitation_sum": chuva, "wind_gusts_10m_max": rajada,
+                    "relative_humidity_2m_min": umidade,
                 },
             })
         return registros

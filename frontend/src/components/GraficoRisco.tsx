@@ -131,6 +131,7 @@ export default function GraficoRisco({
   linhaBase,
   yMinimo = 0,
   semDados = "Sem dados no período.",
+  rotuloFimObservado = "hoje",
 }: {
   titulo: string;
   descricao: string;
@@ -141,6 +142,8 @@ export default function GraficoRisco({
   linhaBase?: { valor: number; rotulo: string };
   yMinimo?: number;
   semDados?: string;
+  /** Rótulo da linha vertical que separa observado e previsto. */
+  rotuloFimObservado?: string;
 }) {
   const escuro = useTemaEscuro();
   const cores = escuro ? CORES_ESCURO : CORES_CLARO;
@@ -210,7 +213,7 @@ export default function GraficoRisco({
                 />
               ))}
               {ultimaObservada && (
-                <ReferenceLine x={ultimaObservada} stroke={COR_EIXO} label={{ value: "hoje", position: "top", fontSize: 10, fill: COR_EIXO }} />
+                <ReferenceLine x={ultimaObservada} stroke={COR_EIXO} label={{ value: rotuloFimObservado, position: "top", fontSize: 10, fill: COR_EIXO }} />
               )}
               {comDados.map((s) => (
                 <Line

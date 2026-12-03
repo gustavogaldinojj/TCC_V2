@@ -131,10 +131,14 @@ export default function MapaOcorrencias({ dias = 7, regiao }: { dias?: number; r
                 key={s.id}
                 center={[s.lat, s.lon]}
                 radius={8}
+                // Azul-marinho com borda branca: se distingue dos pontos de
+                // hidrologia (azul claro #0284c7) pela cor e pelo contorno,
+                // e a borda mantém o ponto visível também no mapa escuro.
                 pathOptions={{
-                  color: "#0891b2",
-                  fillColor: s.status === "alerta" ? "#dc2626" : "#0891b2",
-                  fillOpacity: 0.8,
+                  color: "#ffffff",
+                  weight: 2,
+                  fillColor: s.status === "alerta" ? "#dc2626" : "#1e3a8a",
+                  fillOpacity: 0.95,
                 }}
               >
                 <Popup>

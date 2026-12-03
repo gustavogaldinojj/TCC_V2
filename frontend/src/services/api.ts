@@ -286,4 +286,64 @@ export interface SerieConcentracaoEstado {
   pico: { data: string; valor: number } | null;
   amostrado: boolean;
   serie: { data: string; valor: number }[];
+  // Previsão calculada pelo bot (tendência; ausente/vazia sem histórico suficiente).
+  previsao?: { data: string; valor: number }[];
+  pico_previsto?: { data: string; valor: number; nivel_risco: NivelRisco } | null;
+  dias_ajuste?: number;
+  confianca_previsao?: "baixa" | "moderada" | null;
 }
+
+/** Previsão de risco de fogo por UF (Fórmula de Monte Alegre), calculada
+ *  pelo bot de queimadas a partir da umidade e chuva previstas. */
+export interface SerieRiscoFogoEstado {
+  estado: string;
+  indice_cor: number;
+  nivel_risco: NivelRisco;
+  classe_pico: string; // nulo | pequeno | médio | alto | muito alto
+  valor_atual: number | null;
+  pico_previsto: { data: string; valor: number };
+  serie: { data: string; valor: number; tipo: "observado" | "previsao" }[];
+}
+
+// ---------- Relatórios (folha A4 na tela + download em PDF) ----------
+
+export interface SecaoRelatorio {
+  categoria: "queimadas" | "hidrologia" | "desmatamento" | "clima";
+  titulo: string;
+  nivel_risco: NivelRisco;
+  resumo: string;
+  periodo: string;
+  destaques: { rotulo: string; valor: string }[];
+  limitacoes: string;
+}
+
+export interface Relatorio {
+  titulo: string;
+  estado_nome: string;
+  gerado_em: string;
+  periodo_inicio: string;
+  periodo_fim: string;
+  filtros: { estado: string | null; categoria: string | null };
+  secoes: SecaoRelatorio[];
+  metodologia: string;
+  fontes: string[];
+  limitacoes: string;
+  aviso: string;
+}
+
+const paramsRelatorio = (dias: number, estado: string | null) => ({ dias, estado: estado || undefined });
+
+export const gerarRelatorio = (dias: number, estado: string | null) =>
+  api.get<Relatorio>("/relatorios", { params: paramsRelatorio(dias, estado), timeout: 60000 }).then((r) => r.data);
+
+/** Baixa o PDF e devolve o arquivo + o nome sugerido pelo servidor. */
+export const baixarRelatorioPdf = async (dias: number, estado: string | null) => {
+  const r = await api.get<Blob>("/relatorios/pdf", {
+    params: paramsRelatorio(dias, estado),
+    responseType: "blob",
+    timeout: 60000,
+  });
+  const disposicao: string = r.headers["content-disposition"] ?? "";
+  const nome = /filename="?([^"]+)"?/.exec(disposicao)?.[1] ?? `relatorio-ecosmart-${estado || "brasil"}.pdf`;
+  return { arquivo: r.data, nome };
+};

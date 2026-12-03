@@ -14,10 +14,16 @@ DEGRADA de forma explícita para o modo "somente bounding box" e sinaliza
 esse fato nos metadados do registro (campo `geo_validation_method`), em
 vez de fingir uma validação completa que não ocorreu.
 
-Fonte recomendada para o GeoJSON oficial: malha territorial do IBGE
-(https://www.ibge.gov.br/geociencias/organizacao-do-territorio/malhas-territoriais)
-ou Natural Earth (https://www.naturalearthdata.com/).
-O arquivo deve ser colocado em: backend/app/utils/data/brasil_limites.geojson
+Arquivo usado: backend/app/utils/data/brasil_limites.geojson — malha do
+país do IBGE, qualidade máxima, baixada da API de malhas:
+https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=maxima
+
+Tolerância de ~1 km (TOLERANCIA_GRAUS): a malha simplifica a linha da
+costa e ilhas pequenas; sem tolerância, pontos reais do litoral (ex.:
+Ilhabela) e um sensor numa casa à beira-mar seriam recusados. O custo é
+aceitar uma faixa de até ~1 km do lado estrangeiro da fronteira (ex.:
+Letícia/COL, colada em Tabatinga/AM) — desprezível frente ao que o filtro
+por retângulo deixava passar.
 """
 from __future__ import annotations
 
@@ -39,6 +45,9 @@ BRAZIL_BBOX = {
 
 _GEOJSON_PATH = Path(__file__).parent / "data" / "brasil_limites.geojson"
 
+# ~1 km (0,01° de latitude ≈ 1,1 km) — ver docstring do módulo.
+TOLERANCIA_GRAUS = 0.01
+
 _brazil_polygon = None
 _geometry_load_attempted = False
 
@@ -59,10 +68,14 @@ def _try_load_official_geometry():
 
     try:
         from shapely.geometry import shape
+        from shapely.prepared import prep
 
         with open(_GEOJSON_PATH, "r", encoding="utf-8") as f:
             geojson = json.load(f)
-        _brazil_polygon = shape(geojson["features"][0]["geometry"])
+        # `prep` monta um índice espacial uma vez: cada coleta valida dezenas
+        # de milhares de pontos (~0,2s para 50 mil).
+        _brazil_polygon = prep(shape(geojson["features"][0]["geometry"]).buffer(TOLERANCIA_GRAUS))
+        logger.info("Geometria oficial do Brasil carregada (%s).", _GEOJSON_PATH.name)
         return _brazil_polygon
     except ImportError:
         logger.warning("Biblioteca shapely não instalada. Validação usará apenas bbox.")
@@ -100,10 +113,7 @@ def validate_point_in_brazil(lat: float, lon: float) -> dict:
         from shapely.geometry import Point
 
         point = Point(lon, lat)
-        return {
-            "is_valid": _brazil_polygon.contains(point) or _brazil_polygon.touches(point),
-            "method": "official_polygon",
-        }
+        return {"is_valid": _brazil_polygon.covers(point), "method": "official_polygon"}
 
     # Degradação explícita: sem geometria oficial disponível.
     return {"is_valid": True, "method": "bbox_only"}

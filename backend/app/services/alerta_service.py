@@ -13,6 +13,7 @@ Dois gatilhos:
    próximo ciclo do job.
 """
 from __future__ import annotations
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -43,6 +44,8 @@ BOTS = {
     "clima": BotClima,
 }
 NIVEIS_QUE_ALERTAM = {RiskLevel.ALTO.value, RiskLevel.CRITICO.value}
+# Bots cujo gráfico é caro e que o alerta não usa.
+CATEGORIAS_SEM_GRAFICO = {"queimada", "desmatamento"}
 CATEGORIA_SENSOR = "sensor_nivel_agua"
 
 
@@ -145,8 +148,11 @@ async def avaliar_riscos_por_estado(db: Session) -> None:
         if bot_cls is None:
             continue
 
+        opcoes = {"com_grafico": False} if categoria in CATEGORIAS_SEM_GRAFICO else {}
         try:
-            resultado = bot_cls().analisar(db, regiao=estado)
+            # Análise é síncrona e pode levar segundos: numa thread, para o
+            # job (que roda no loop do backend) não congelar a API enquanto isso.
+            resultado = await asyncio.to_thread(bot_cls().analisar, db, regiao=estado, **opcoes)
         except Exception:
             logger.exception(
                 "Falha ao avaliar risco de %s em %s para alertas (isolado, segue para o próximo)",

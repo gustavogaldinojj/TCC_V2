@@ -192,6 +192,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Permite ao frontend ler o nome do arquivo no download do PDF do relatório.
+    expose_headers=["Content-Disposition"],
 )
 
 PREFIX = "/api/v1"
