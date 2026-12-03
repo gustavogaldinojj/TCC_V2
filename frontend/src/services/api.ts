@@ -73,9 +73,15 @@ export const getHidrologiaEstatisticas = (regiao?: string) =>
 export const getDesmatamentoEstatisticas = (regiao?: string) =>
   api.get<AnaliseBotResponse>("/desmatamento/estatisticas", { params: { regiao: regiao || undefined } }).then((r) => r.data);
 
-export const enviarMensagemChat = (mensagem: string, sessaoId?: string) =>
+/** Com `token`, o chat também responde com os dados completos dos sensores
+ *  da própria conta; sem ele, só com o resumo público. */
+export const enviarMensagemChat = (mensagem: string, sessaoId?: string, token?: string | null) =>
   api
-    .post<ChatResponse>("/chat", { mensagem, sessao_id: sessaoId }, { timeout: 60000 })
+    .post<ChatResponse>(
+      "/chat",
+      { mensagem, sessao_id: sessaoId },
+      { timeout: 60000, headers: token ? { Authorization: `Bearer ${token}` } : undefined },
+    )
     .then((r) => r.data);
 
 // ---------- Sensores de nível de água (cada usuário cadastra os seus) ----------
