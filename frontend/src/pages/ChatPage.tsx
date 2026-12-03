@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, Bot, User, AlertTriangle, RotateCcw } from "lucide-react";
 import { enviarMensagemChat } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 interface Mensagem {
   autor: "user" | "assistant";
@@ -50,9 +51,11 @@ const SUGESTOES = [
   "Quais estados apresentaram mais focos de calor?",
   "Quais regiões possuem indicadores hidrológicos que exigem atenção?",
   "Quais áreas apresentaram alertas recentes de perda florestal?",
+  "Como está o nível da água do meu sensor?",
 ];
 
 export default function ChatPage() {
+  const { token } = useAuth();
   const [estado, setEstado] = useState<EstadoChat>(() => {
     const salvo = lerEstado();
     if (salvo.enviando && !requisicaoEmAndamento) {
@@ -86,7 +89,7 @@ export default function ChatPage() {
     setTexto("");
     requisicaoEmAndamento = true;
     try {
-      const resposta = await enviarMensagemChat(mensagem, sessaoId);
+      const resposta = await enviarMensagemChat(mensagem, sessaoId, token);
       atualizarEstado((e) => ({
         ...e,
         sessaoId: resposta.sessao_id,

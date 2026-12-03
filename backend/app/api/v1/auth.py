@@ -29,6 +29,22 @@ def get_usuario_atual(
     return usuario
 
 
+def get_usuario_opcional(
+    authorization: str | None = Header(None),
+    db: Session = Depends(get_db),
+) -> Usuario | None:
+    """Para rotas públicas que mostram mais a quem está logado (ex.: chat
+    com os dados dos próprios sensores): sem token, ou token inválido ou
+    expirado, devolve None em vez de recusar a requisição."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    usuario_id = decodificar_token_jwt(authorization.removeprefix("Bearer ").strip())
+    if usuario_id is None:
+        return None
+    usuario = db.get(Usuario, usuario_id)
+    return usuario if usuario is not None and usuario.ativo else None
+
+
 def get_usuario_admin(usuario: Usuario = Depends(get_usuario_atual)) -> Usuario:
     if not usuario.is_admin:
         raise HTTPException(status_code=403, detail="Essa ação exige uma conta administradora.")
