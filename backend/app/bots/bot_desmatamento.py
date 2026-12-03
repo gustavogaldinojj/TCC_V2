@@ -20,6 +20,11 @@ LIMIAR_ATENCAO_CLUSTER = 3
 LIMIAR_ALTO_CLUSTER = 10
 RAIO_CLUSTER_KM = 1.0
 
+# Cache do gráfico por (região, janela, total de alertas, dia) — ver
+# `_series_grafico_em_cache`. Pequeno: uma entrada por região consultada.
+_CACHE_SERIES: dict[tuple, list[dict]] = {}
+_CACHE_MAX = 32
+
 
 class BotDesmatamento(BaseBot):
     nome_bot = "bot_desmatamento"
@@ -36,6 +41,19 @@ class BotDesmatamento(BaseBot):
             .filter(AlertaDesmatamento.data_alerta < fim)
         )
         return filtrar_por_regiao(q, AlertaDesmatamento, regiao)
+
+    def _series_grafico_em_cache(
+        self, db: Session, inicio, agora, regiao: str | None, janela_dias: int, total_alertas: int,
+    ) -> list[dict]:
+        """Os alertas só mudam a cada coleta da GFW (horas), mas a tela pede o
+        gráfico a cada acesso. A chave inclui o total de alertas da janela
+        (muda quando chega coleta nova) e o dia (a janela anda um dia)."""
+        chave = (regiao, janela_dias, total_alertas, agora.date())
+        if chave not in _CACHE_SERIES:
+            if len(_CACHE_SERIES) >= _CACHE_MAX:
+                _CACHE_SERIES.pop(next(iter(_CACHE_SERIES)))  # descarta o mais antigo
+            _CACHE_SERIES[chave] = self._series_grafico(db, inicio, agora, regiao)
+        return _CACHE_SERIES[chave]
 
     def _series_grafico(self, db: Session, inicio, agora, regiao: str | None) -> list[dict]:
         """Concentração ACUMULADA de alertas desde o início da janela, por
@@ -63,12 +81,26 @@ class BotDesmatamento(BaseBot):
             .filter(AlertaDesmatamento.estado.in_(top))
             .all()
         )
+        # Previsão do bot: ajuste do primeiro ao ÚLTIMO dia com alertas — a GFW
+        # publica com atraso, então os dias seguintes (até hoje) ainda não
+        # têm dados e entram como previsão.
+        primeiro, ultimo = self._query_base(
+            db, inicio, agora, regiao,
+            func.min(AlertaDesmatamento.data_alerta), func.max(AlertaDesmatamento.data_alerta),
+        ).one()
         return series_concentracao_por_estado(
             linhas, inicio.date(), agora.date(), RAIO_CLUSTER_KM,
             LIMIAR_ATENCAO_CLUSTER, LIMIAR_ALTO_CLUSTER, acumulado=True,
+            ajuste_inicio=primeiro.date() if primeiro else None,
+            ajuste_fim=ultimo.date() if ultimo else None,
         )
 
-    def analisar(self, db: Session, janela_dias: int = 30, regiao: str | None = None) -> AnaliseBotResultado:
+    def analisar(
+        self, db: Session, janela_dias: int = 30, regiao: str | None = None, com_grafico: bool = True,
+    ) -> AnaliseBotResultado:
+        """`com_grafico=False` pula a série acumulada do gráfico (a parte mais
+        cara: dezenas de milhares de alertas) — para quem só precisa do nível
+        e do resumo: relatório, chatbot e avaliação de alertas."""
         agora = datetime.now(timezone.utc)
         inicio = agora - timedelta(days=janela_dias)
 
@@ -91,7 +123,10 @@ class BotDesmatamento(BaseBot):
             )
 
         grafico = {
-            "series_concentracao": self._series_grafico(db, inicio, agora, regiao),
+            "series_concentracao": (
+                self._series_grafico_em_cache(db, inicio, agora, regiao, janela_dias, len(alertas))
+                if com_grafico else []
+            ),
             "limiar_atencao": LIMIAR_ATENCAO_CLUSTER,
             "limiar_alto": LIMIAR_ALTO_CLUSTER,
             "raio_km": RAIO_CLUSTER_KM,

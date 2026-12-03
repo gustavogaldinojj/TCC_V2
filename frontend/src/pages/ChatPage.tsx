@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bot, User, AlertTriangle } from "lucide-react";
+import { Send, Bot, User, AlertTriangle, RotateCcw } from "lucide-react";
 import { enviarMensagemChat } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 interface Mensagem {
   autor: "user" | "assistant";
@@ -9,19 +10,72 @@ interface Mensagem {
   fontes?: Record<string, any>;
 }
 
+// ---------------------------------------------------------------------------
+// Conversa persistida no sessionStorage: sobrevive à troca de aba do menu
+// (que desmonta esta página) e ao F5; some ao fechar a aba do navegador.
+// O armazenamento é a fonte da verdade — assim uma resposta que chega
+// enquanto o usuário está em outra página não se perde.
+// ---------------------------------------------------------------------------
+interface EstadoChat {
+  mensagens: Mensagem[];
+  sessaoId?: string;
+  enviando: boolean;
+}
+
+const CHAVE_STORAGE = "ecosmart-chat";
+const EVENTO_ATUALIZACAO = "ecosmart-chat-atualizado";
+const ESTADO_INICIAL: EstadoChat = { mensagens: [], enviando: false };
+
+function lerEstado(): EstadoChat {
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_STORAGE);
+    return bruto ? { ...ESTADO_INICIAL, ...JSON.parse(bruto) } : ESTADO_INICIAL;
+  } catch {
+    return ESTADO_INICIAL;
+  }
+}
+
+function atualizarEstado(mudar: (atual: EstadoChat) => EstadoChat) {
+  const novo = mudar(lerEstado());
+  sessionStorage.setItem(CHAVE_STORAGE, JSON.stringify(novo));
+  window.dispatchEvent(new Event(EVENTO_ATUALIZACAO));
+}
+
+// Fica em memória do módulo: continua `true` ao trocar de aba do menu (o
+// módulo segue carregado), mas volta a `false` num F5. Se o storage diz
+// "enviando" e não há requisição viva, ela se perdeu no reload — destrava.
+let requisicaoEmAndamento = false;
+
 const SUGESTOES = [
   "Quantos focos de calor foram registrados no Brasil nas últimas 24 horas?",
   "Quais estados apresentaram mais focos de calor?",
   "Quais regiões possuem indicadores hidrológicos que exigem atenção?",
   "Quais áreas apresentaram alertas recentes de perda florestal?",
+  "Como está o nível da água do meu sensor?",
 ];
 
 export default function ChatPage() {
-  const [mensagens, setMensagens] = useState<Mensagem[]>([]);
+  const { token } = useAuth();
+  const [estado, setEstado] = useState<EstadoChat>(() => {
+    const salvo = lerEstado();
+    if (salvo.enviando && !requisicaoEmAndamento) {
+      const destravado = { ...salvo, enviando: false };
+      sessionStorage.setItem(CHAVE_STORAGE, JSON.stringify(destravado));
+      return destravado;
+    }
+    return salvo;
+  });
+  const { mensagens, sessaoId, enviando } = estado;
   const [texto, setTexto] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [sessaoId, setSessaoId] = useState<string | undefined>(undefined);
   const fimRef = useRef<HTMLDivElement>(null);
+
+  // Acompanha mudanças no storage (ex.: resposta que chegou depois de o
+  // usuário sair e voltar para esta página).
+  useEffect(() => {
+    const sincronizar = () => setEstado(lerEstado());
+    window.addEventListener(EVENTO_ATUALIZACAO, sincronizar);
+    return () => window.removeEventListener(EVENTO_ATUALIZACAO, sincronizar);
+  }, []);
 
   useEffect(() => {
     fimRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -29,36 +83,59 @@ export default function ChatPage() {
 
   async function enviar(mensagem: string) {
     if (!mensagem.trim() || enviando) return;
-    setMensagens((prev) => [...prev, { autor: "user", conteudo: mensagem }]);
+    atualizarEstado((e) => ({
+      ...e, enviando: true, mensagens: [...e.mensagens, { autor: "user", conteudo: mensagem }],
+    }));
     setTexto("");
-    setEnviando(true);
+    requisicaoEmAndamento = true;
     try {
-      const resposta = await enviarMensagemChat(mensagem, sessaoId);
-      setSessaoId(resposta.sessao_id);
-      setMensagens((prev) => [
-        ...prev,
-        {
-          autor: "assistant",
-          conteudo: resposta.resposta,
-          aviso: resposta.aviso,
-          fontes: resposta.fontes_utilizadas,
-        },
-      ]);
-    } catch (e: any) {
-      setMensagens((prev) => [
-        ...prev,
-        { autor: "assistant", conteudo: `Erro ao consultar o EcoSmart AI: ${e.message}` },
-      ]);
+      const resposta = await enviarMensagemChat(mensagem, sessaoId, token);
+      atualizarEstado((e) => ({
+        ...e,
+        sessaoId: resposta.sessao_id,
+        mensagens: [
+          ...e.mensagens,
+          {
+            autor: "assistant",
+            conteudo: resposta.resposta,
+            aviso: resposta.aviso,
+            fontes: resposta.fontes_utilizadas,
+          },
+        ],
+      }));
+    } catch (err: any) {
+      atualizarEstado((e) => ({
+        ...e,
+        mensagens: [...e.mensagens, { autor: "assistant", conteudo: `Erro ao consultar o EcoSmart AI: ${err.message}` }],
+      }));
     } finally {
-      setEnviando(false);
+      requisicaoEmAndamento = false;
+      atualizarEstado((e) => ({ ...e, enviando: false }));
     }
+  }
+
+  function novaConversa() {
+    if (enviando) return;
+    // Sem sessaoId, o backend abre uma conversa nova (sem o histórico anterior).
+    atualizarEstado(() => ESTADO_INICIAL);
   }
 
   return (
     <div className="flex flex-col h-full px-4 sm:px-8 py-6 max-w-3xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-2">
-        <Bot className="text-forest-600" /> EcoSmart AI
-      </h1>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <Bot className="text-forest-600" /> EcoSmart AI
+        </h1>
+        {mensagens.length > 0 && (
+          <button
+            onClick={novaConversa}
+            disabled={enviando}
+            className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-forest-600 dark:hover:text-forest-400 disabled:opacity-50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5"
+          >
+            <RotateCcw size={14} /> Nova conversa
+          </button>
+        )}
+      </div>
       <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
         Converse com o assistente ambiental. As respostas usam apenas dados reais coletados no sistema.
       </p>

@@ -6,7 +6,7 @@
 - Autenticação: `NASA_FIRMS_MAP_KEY` (obtida em
   https://firms.modaps.eosdis.nasa.gov/api/map_key/)
 - Endpoint usado: `GET /api/area/csv/{MAP_KEY}/{PRODUCT}/{AREA}/{DAY_RANGE}`
-- Produto padrão: `VIIRS_SNPP_NRT` (outros produtos válidos documentados:
+- Produto padrão: `VIIRS_NOAA21_NRT` (outros produtos válidos documentados:
   `MODIS_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`)
 - Status sem chave: a integração retorna `sucesso=False` com instruções —
   nenhum dado é simulado.

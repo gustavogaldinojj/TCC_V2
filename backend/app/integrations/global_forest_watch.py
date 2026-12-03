@@ -106,7 +106,10 @@ class GlobalForestWatchIntegration(BaseIntegration):
                 "geo_validation_method": validacao["method"],
                 "estado": resolver_estado_por_coordenada(lat, lon),
                 "fonte_codigo": self.fonte_codigo,
-                "dados_brutos": dict(row),
+                # Só o que não tem coluna própria: lat/lon/data já estão nas
+                # colunas — repetir a linha inteira custava ~155 B por alerta
+                # (centenas de milhares por mês) sem nenhum código lendo.
+                "dados_brutos": {"confianca": row.get("gfw_integrated_alerts__confidence")},
             })
         return registros
 

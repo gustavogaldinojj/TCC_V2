@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { ClipboardEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Gauge, Loader2, Plus, Copy, Check, RefreshCw, Trash2, LogIn, UserPlus } from "lucide-react";
 import GraficoRisco from "../components/GraficoRisco";
@@ -14,9 +14,57 @@ import {
 
 const INTERVALO_AO_VIVO_MS = 5000;
 
-const FORM_VAZIO: SensorInput = {
-  nome: "", latitude: 0, longitude: 0, altura_instalacao_cm: 0, limiar_alerta_cm: null,
+// Campos numéricos ficam como TEXTO enquanto o usuário digita: com
+// type="number" + Number() a cada tecla, valores intermediários como "-",
+// "-23." ou "-23,5" viravam 0 e eram apagados. A conversão acontece ao salvar.
+type FormSensor = {
+  nome: string;
+  latitude: string;
+  longitude: string;
+  altura_instalacao_cm: string;
+  limiar_alerta_cm: string;
 };
+
+const FORM_VAZIO: FormSensor = {
+  nome: "", latitude: "", longitude: "", altura_instalacao_cm: "", limiar_alerta_cm: "",
+};
+
+/** Mantém só o que pode compor um número decimal (aceita vírgula ou ponto). */
+function limparNumero(texto: string): string {
+  return texto.replace(/[^\d.,-]/g, "");
+}
+
+/** "−23,55" / "-23.55" -> -23.55; vazio ou inválido -> null. */
+function lerNumero(texto: string): number | null {
+  const t = texto.trim().replace(",", ".");
+  if (t === "" || t === "-") return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Extrai um par "lat, lon" colado (ex.: do Google Maps: "-23.550520, -46.633308"). */
+function lerParCoordenadas(texto: string): [string, string] | null {
+  const numeros = texto.match(/-?\d+(?:[.,]\d+)?/g);
+  return numeros && numeros.length === 2 ? [numeros[0], numeros[1]] : null;
+}
+
+function validarForm(f: FormSensor): { dados?: SensorInput; erro?: string } {
+  const latitude = lerNumero(f.latitude);
+  const longitude = lerNumero(f.longitude);
+  const altura = lerNumero(f.altura_instalacao_cm);
+  const limiar = f.limiar_alerta_cm.trim() === "" ? null : lerNumero(f.limiar_alerta_cm);
+
+  if (latitude === null || latitude < -90 || latitude > 90) return { erro: "Latitude inválida (use um valor entre -90 e 90, ex.: -23.5505)." };
+  if (longitude === null || longitude < -180 || longitude > 180) return { erro: "Longitude inválida (use um valor entre -180 e 180, ex.: -46.6333)." };
+  if (altura === null || altura <= 0) return { erro: "Informe a altura de instalação em cm (maior que zero)." };
+  if (f.limiar_alerta_cm.trim() !== "" && (limiar === null || limiar <= 0)) return { erro: "Limiar de alerta inválido." };
+
+  return {
+    dados: {
+      nome: f.nome.trim(), latitude, longitude, altura_instalacao_cm: altura, limiar_alerta_cm: limiar,
+    },
+  };
+}
 
 const STATUS: Record<Sensor["status"], { rotulo: string; classes: string }> = {
   normal: { rotulo: "Normal", classes: "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300" },
@@ -28,10 +76,13 @@ function mensagemErro(e: any): string {
   return e?.response?.data?.detail ?? e?.message ?? "Erro desconhecido";
 }
 
-function formDoSensor(s: Sensor): SensorInput {
+function formDoSensor(s: Sensor): FormSensor {
   return {
-    nome: s.nome, latitude: s.latitude, longitude: s.longitude,
-    altura_instalacao_cm: s.altura_instalacao_cm, limiar_alerta_cm: s.limiar_alerta_cm,
+    nome: s.nome,
+    latitude: String(s.latitude),
+    longitude: String(s.longitude),
+    altura_instalacao_cm: String(s.altura_instalacao_cm),
+    limiar_alerta_cm: s.limiar_alerta_cm === null ? "" : String(s.limiar_alerta_cm),
   };
 }
 
@@ -71,7 +122,7 @@ export default function SensoresPage() {
   const [leituras, setLeituras] = useState<LeituraSensor[]>([]);
   const [analise, setAnalise] = useState<AnaliseBotResponse | null>(null);
 
-  const [form, setForm] = useState<SensorInput>(FORM_VAZIO);
+  const [form, setForm] = useState<FormSensor>(FORM_VAZIO);
   const [salvando, setSalvando] = useState(false);
   const [erroSalvar, setErroSalvar] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
@@ -159,18 +210,32 @@ export default function SensoresPage() {
     setSelecionadoId(id);
   }
 
+  // Colou "lat, lon" (formato do Google Maps) num dos campos: preenche os dois.
+  // Um número só segue o fluxo normal da colagem (passa pelo onChange).
+  function colarCoordenadas(e: ClipboardEvent<HTMLInputElement>) {
+    const par = lerParCoordenadas(e.clipboardData.getData("text"));
+    if (!par) return;
+    e.preventDefault();
+    setForm((f) => ({ ...f, latitude: par[0], longitude: par[1] }));
+  }
+
   async function salvar() {
     if (!token) return;
+    const { dados, erro: erroValidacao } = validarForm(form);
+    if (!dados) {
+      setErroSalvar(erroValidacao ?? "Dados inválidos.");
+      return;
+    }
     setSalvando(true);
     setErroSalvar(null);
     try {
       if (criando) {
-        const novo = await criarSensor(form, token);
+        const novo = await criarSensor(dados, token);
         setCriando(false);
         await carregarSensores();
         setSelecionadoId(novo.id);
       } else if (selecionado) {
-        await atualizarSensor(selecionado.id, form, token);
+        await atualizarSensor(selecionado.id, dados, token);
         await carregarSensores();
       }
     } catch (e) {
@@ -354,10 +419,11 @@ export default function SensoresPage() {
               titulo="Risco de transbordamento: nível de água medido pelo sensor"
               descricao={
                 selecionado.limiar_alerta_cm != null
-                  ? `Nível = altura de instalação − distância medida. Acima de ${selecionado.limiar_alerta_cm} cm = alerta (e-mail imediato para você e para os responsáveis pelo estado).`
-                  : "Nível = altura de instalação − distância medida. Configure um limiar de alerta abaixo para ativar os avisos."
+                  ? `Nível = altura de instalação − distância medida. Acima de ${selecionado.limiar_alerta_cm} cm = alerta (e-mail imediato para você e para os responsáveis pelo estado). Tracejado = previsão do bot para os próximos 30 min (tendência linear dos últimos 30 min).`
+                  : "Nível = altura de instalação − distância medida. Configure um limiar de alerta abaixo para ativar os avisos. Tracejado = previsão do bot para os próximos 30 min."
               }
-              series={seriesDoSensor(leituras, selecionado)}
+              series={seriesDoSensor(leituras, selecionado, analise?.detalhes)}
+              rotuloFimObservado="agora"
               limiares={
                 selecionado.limiar_alerta_cm != null
                   ? [{ valor: selecionado.limiar_alerta_cm, rotulo: `Alerta (${selecionado.limiar_alerta_cm} cm)`, nivel: "alto" }]
@@ -390,27 +456,30 @@ export default function SensoresPage() {
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Latitude</label>
-                <input type="number" step="any" value={form.latitude}
-                  onChange={(e) => setForm({ ...form, latitude: Number(e.target.value) })} className={inputClass} />
+                <input type="text" inputMode="decimal" value={form.latitude} placeholder="Ex: -23.5505"
+                  onPaste={colarCoordenadas}
+                  onChange={(e) => setForm({ ...form, latitude: limparNumero(e.target.value) })} className={inputClass} />
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Longitude</label>
-                <input type="number" step="any" value={form.longitude}
-                  onChange={(e) => setForm({ ...form, longitude: Number(e.target.value) })} className={inputClass} />
+                <input type="text" inputMode="decimal" value={form.longitude} placeholder="Ex: -46.6333"
+                  onPaste={colarCoordenadas}
+                  onChange={(e) => setForm({ ...form, longitude: limparNumero(e.target.value) })} className={inputClass} />
               </div>
               <p className="sm:col-span-2 -mt-1 text-xs text-slate-400 dark:text-slate-500">
-                Dica: no Google Maps, clique com o botão direito no local e copie as coordenadas.
+                Dica: no Google Maps, clique com o botão direito no local e copie as coordenadas. Pode colar o par
+                inteiro (ex.: "-23.5505, -46.6333") em qualquer um dos dois campos.
               </p>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Altura de instalação (cm)</label>
-                <input type="number" step="any" value={form.altura_instalacao_cm}
-                  onChange={(e) => setForm({ ...form, altura_instalacao_cm: Number(e.target.value) })} className={inputClass} />
+                <input type="text" inputMode="decimal" value={form.altura_instalacao_cm} placeholder="Ex: 120"
+                  onChange={(e) => setForm({ ...form, altura_instalacao_cm: limparNumero(e.target.value) })} className={inputClass} />
                 <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Distância do sensor até o fundo/nível zero.</p>
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Limiar de alerta (cm)</label>
-                <input type="number" step="any" value={form.limiar_alerta_cm ?? ""}
-                  onChange={(e) => setForm({ ...form, limiar_alerta_cm: e.target.value === "" ? null : Number(e.target.value) })}
+                <input type="text" inputMode="decimal" value={form.limiar_alerta_cm}
+                  onChange={(e) => setForm({ ...form, limiar_alerta_cm: limparNumero(e.target.value) })}
                   className={inputClass} placeholder="Ex: 80% da altura" />
                 <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Nível da água que dispara o e-mail.</p>
               </div>

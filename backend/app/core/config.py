@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.8-flash"
+    # Opcional: modelos reserva, separados por vírgula, tentados em ordem se o
+    # principal falhar (cota 429 / sobrecarga 503 / timeout 504). No plano
+    # gratuito a cota é POR MODELO, então cada reserva soma capacidade.
+    GEMINI_MODEL_FALLBACK: str | None = None
 
     CORS_ORIGINS: str = "http://localhost:5173"
     FRONTEND_URL: str = "http://localhost:5173"
@@ -61,6 +65,19 @@ class Settings(BaseSettings):
     # Não reenvia o mesmo alerta (usuário+estado+categoria) dentro dessa
     # janela, a menos que o nível de risco tenha piorado.
     ALERTA_COOLDOWN_HORAS: int = 6
+
+    # ---------- Retenção de dados (dias mantidos no banco) ----------
+    # Um pouco acima do que os bots usam; ver app/services/retencao_service.py.
+    RETENCAO_DIAS_DESMATAMENTO: int = 65
+    RETENCAO_DIAS_QUEIMADAS: int = 35
+    RETENCAO_DIAS_HIDRO_CLIMA: int = 60
+    RETENCAO_DIAS_COLETAS: int = 30
+
+    @property
+    def modelos_gemini(self) -> List[str]:
+        """Principal + reservas, na ordem de tentativa, sem repetidos."""
+        reservas = (self.GEMINI_MODEL_FALLBACK or "").split(",")
+        return list(dict.fromkeys(m.strip() for m in [self.GEMINI_MODEL, *reservas] if m and m.strip()))
 
     @property
     def cors_origins_list(self) -> List[str]:
